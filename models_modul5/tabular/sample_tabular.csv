@@ -1,0 +1,13 @@
+age,fnlwgt,educational-num,capital-gain,capital-loss,hours-per-week,workclass,education,marital-status,occupation,relationship,race,gender,native-country
+49,211005,10,0,0,60,Private,Some-college,Married-civ-spouse,Machine-op-inspct,Husband,Black,Male,United-States
+63,125954,9,2174,0,40,Private,HS-grad,Never-married,Machine-op-inspct,Not-in-family,White,Male,United-States
+53,350510,3,0,0,40,Private,5th-6th,Married-civ-spouse,Transport-moving,Husband,White,Male,United-States
+32,41210,9,0,0,40,Private,HS-grad,Married-civ-spouse,Craft-repair,Husband,White,Male,United-States
+40,199191,14,0,0,50,Private,Masters,Divorced,Exec-managerial,Not-in-family,White,Female,England
+21,472861,7,0,0,40,Private,11th,Never-married,Handlers-cleaners,Own-child,Black,Male,United-States
+55,271795,9,0,0,40,Self-emp-not-inc,HS-grad,Married-civ-spouse,Other-service,Husband,White,Male,United-States
+61,204908,5,0,0,40,Private,9th,Married-civ-spouse,Craft-repair,Husband,White,Male,United-States
+61,119563,9,0,0,25,Local-gov,HS-grad,Married-spouse-absent,Other-service,Not-in-family,White,Female,United-States
+56,157786,9,0,0,48,Private,HS-grad,Married-civ-spouse,Transport-moving,Husband,White,Male,United-States
+27,167405,9,0,0,40,Private,HS-grad,Married-spouse-absent,Farming-fishing,Own-child,White,Female,Mexico
+43,298161,9,0,0,40,Private,HS-grad,Married-civ-spouse,Machine-op-inspct,Wife,White,Female,Nicaragua

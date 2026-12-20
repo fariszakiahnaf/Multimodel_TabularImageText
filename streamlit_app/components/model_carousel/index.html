@@ -1,0 +1,1471 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ML Studio — Feature Carousel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,SOFT,wght@9..144,100,600;9..144,100,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --bg-ink: #0C1018;
+      --ink-light: #F3F5F8;
+      --ink-muted: #98A3B6;
+      --card-w: clamp(238px, 24.5vw, 304px);
+      --card-h: clamp(368px, 35.5vw, 438px);
+      --side-shift: clamp(118px, 16vw, 192px);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      background: var(--bg-ink);
+      color: var(--ink-light);
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Fluid Responsive Stage */
+    .stage-shell {
+      position: relative;
+      width: 100%;
+      padding: clamp(10px, 1.8vw, 18px) clamp(8px, 2vw, 20px) clamp(18px, 2.5vw, 28px) clamp(8px, 2vw, 20px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      background: var(--bg-ink);
+      overflow: hidden;
+    }
+
+    .bg-ornament {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Editorial Header */
+    .hero-block {
+      position: relative;
+      z-index: 5;
+      text-align: center;
+      margin-bottom: clamp(6px, 1.2vw, 12px);
+      padding: 0 10px;
+      animation: gentleFadeIn 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    @keyframes gentleFadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .eyebrow-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 14px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      color: #A7B3C8;
+      font-size: clamp(10px, 1vw, 11px);
+      font-weight: 700;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      margin-bottom: clamp(8px, 1.2vw, 12px);
+    }
+
+    .hero-title {
+      font-family: 'Fraunces', Georgia, serif;
+      font-variation-settings: 'SOFT' 100, 'opsz' 48;
+      font-weight: 600;
+      font-size: clamp(24px, 3.3vw, 40px);
+      line-height: 1.12;
+      letter-spacing: -0.015em;
+      color: #F4F6FA;
+      margin-bottom: 7px;
+    }
+
+    .hero-sub {
+      font-size: clamp(12.5px, 1.25vw, 14.5px);
+      font-weight: 400;
+      color: var(--ink-muted);
+      max-width: 520px;
+      margin: 0 auto;
+      line-height: 1.48;
+    }
+
+    /* Carousel Arena */
+    .carousel-arena {
+      position: relative;
+      z-index: 5;
+      width: 100%;
+      max-width: 1040px;
+      height: calc(var(--card-h) + 54px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: pan-y;
+    }
+
+    /* Circular Rotate Buttons ("Putar") */
+    .rotate-ctrl {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+    }
+    .rotate-ctrl.left  { left: clamp(4px, 4vw, 68px); }
+    .rotate-ctrl.right { right: clamp(4px, 4vw, 68px); }
+
+    .rotate-btn {
+      position: relative;
+      overflow: hidden;
+      width: clamp(40px, 4vw, 48px);
+      height: clamp(40px, 4vw, 48px);
+      border-radius: 50%;
+      background: #171D2A;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #CBD5E4;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+                  background 160ms ease,
+                  border-color 160ms ease,
+                  color 160ms ease;
+    }
+    .rotate-btn:hover {
+      background: #20283A;
+      border-color: rgba(255, 255, 255, 0.28);
+      color: #FFFFFF;
+      transform: translateY(-2px);
+    }
+    .rotate-btn:active { transform: scale(0.94); }
+    .rotate-btn:focus-visible { outline: 2px solid #7CA4E8; outline-offset: 3px; }
+
+    .rotate-lbl {
+      font-size: 11px;
+      font-weight: 600;
+      color: #7D899F;
+      letter-spacing: 0.02em;
+    }
+
+    /* Fanned Collectible Cards */
+    .cards-deck {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .model-card {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: var(--card-w);
+      height: var(--card-h);
+      transform-origin: center center;
+      transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1),
+                  opacity 380ms ease,
+                  filter 380ms ease;
+      will-change: transform, opacity, filter;
+      pointer-events: auto;
+      cursor: pointer;
+    }
+
+    .model-card[data-pos="center"] {
+      z-index: 30;
+      opacity: 1;
+      filter: brightness(1) drop-shadow(0 22px 34px rgba(0, 0, 0, 0.62));
+      transform: translate(-50%, -50%) translateX(0px) translateY(0px) rotate(0deg) scale(1);
+    }
+
+    .model-card[data-pos="left"] {
+      z-index: 20;
+      opacity: 1;
+      filter: brightness(0.76) drop-shadow(0 14px 24px rgba(0, 0, 0, 0.48));
+      transform: translate(-50%, -50%) translateX(calc(-1 * var(--side-shift))) translateY(14px) rotate(-9deg) scale(0.90);
+    }
+    .model-card[data-pos="left"]:hover {
+      filter: brightness(0.90) drop-shadow(0 18px 28px rgba(0, 0, 0, 0.56));
+      transform: translate(-50%, -50%) translateX(calc(-1 * var(--side-shift) - 5px)) translateY(10px) rotate(-9deg) scale(0.908);
+    }
+
+    .model-card[data-pos="right"] {
+      z-index: 20;
+      opacity: 1;
+      filter: brightness(0.76) drop-shadow(0 14px 24px rgba(0, 0, 0, 0.48));
+      transform: translate(-50%, -50%) translateX(var(--side-shift)) translateY(14px) rotate(9deg) scale(0.90);
+    }
+    .model-card[data-pos="right"]:hover {
+      filter: brightness(0.90) drop-shadow(0 18px 28px rgba(0, 0, 0, 0.56));
+      transform: translate(-50%, -50%) translateX(calc(var(--side-shift) + 5px)) translateY(10px) rotate(9deg) scale(0.908);
+    }
+
+    .model-card[data-pos="back"] {
+      z-index: 10;
+      opacity: 0;
+      pointer-events: none;
+      filter: brightness(0.5);
+      transform: translate(-50%, -50%) translateX(0px) translateY(24px) rotate(0deg) scale(0.80);
+    }
+
+    /* Side cards gently dim & recede during shatter */
+    .stage-shattering .model-card[data-pos="left"] {
+      opacity: 0.22 !important;
+      filter: brightness(0.50) !important;
+      transform: translate(-50%, -50%) translateX(calc(-1 * var(--side-shift) - 24px)) translateY(22px) rotate(-11deg) scale(0.84) !important;
+      transition: transform 480ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease, filter 420ms ease;
+    }
+    .stage-shattering .model-card[data-pos="right"] {
+      opacity: 0.22 !important;
+      filter: brightness(0.50) !important;
+      transform: translate(-50%, -50%) translateX(calc(var(--side-shift) + 24px)) translateY(22px) rotate(11deg) scale(0.84) !important;
+      transition: transform 480ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease, filter 420ms ease;
+    }
+
+    /* Impact Micro-Shake */
+    @keyframes impactMicroShake {
+      0%   { transform: translate(-50%, -50%) translate(0, 0) rotate(0deg) scale(1); }
+      18%  { transform: translate(-50%, -50%) translate(-5px, 2px) rotate(-0.8deg) scale(1.01); }
+      38%  { transform: translate(-50%, -50%) translate(5px, -3px) rotate(0.9deg) scale(1.01); }
+      60%  { transform: translate(-50%, -50%) translate(-4px, 2px) rotate(-0.6deg) scale(1.005); }
+      82%  { transform: translate(-50%, -50%) translate(2px, -1px) rotate(0.3deg) scale(1); }
+      100% { transform: translate(-50%, -50%) translate(0, 0) rotate(0deg) scale(1); }
+    }
+    .card-shaking {
+      animation: impactMicroShake 280ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both !important;
+    }
+
+    .card-frame-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .card-inner {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      padding: clamp(34px, 4vw, 44px) clamp(18px, 2.4vw, 28px) clamp(24px, 2.8vw, 32px) clamp(18px, 2.4vw, 28px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      text-align: center;
+    }
+
+    .card-illus-wrap {
+      width: clamp(120px, 12.5vw, 156px);
+      height: clamp(92px, 9.5vw, 118px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .card-illus-wrap svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .card-headings {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      width: 100%;
+    }
+
+    .card-title {
+      font-family: 'Fraunces', Georgia, serif;
+      font-variation-settings: 'SOFT' 100, 'opsz' 32;
+      font-weight: 600;
+      font-size: clamp(18.5px, 1.9vw, 23px);
+      line-height: 1.15;
+      color: #F6F7FA;
+      letter-spacing: -0.01em;
+    }
+
+    .card-tag-row {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: clamp(9px, 0.85vw, 10.5px);
+      font-weight: 700;
+      letter-spacing: 0.10em;
+      text-transform: uppercase;
+    }
+    .card-mini-desc {
+      font-size: clamp(10.5px, 0.92vw, 11.5px);
+      color: rgba(232, 238, 248, 0.74);
+      line-height: 1.36;
+      max-width: 234px;
+      margin-top: 2px;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .model-card[data-pos="left"] .card-mini-desc,
+    .model-card[data-pos="right"] .card-mini-desc {
+      display: none;
+    }
+    .tag-fleuron {
+      opacity: 0.85;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .card-metrics-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .metric-chip {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(6px, 0.7vw, 8px) clamp(10px, 1.1vw, 14px);
+      min-width: clamp(86px, 8vw, 102px);
+      border-radius: 9999px;
+      background: rgba(8, 12, 20, 0.38);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .metric-lbl {
+      font-size: 8.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: rgba(235, 240, 248, 0.68);
+      margin-bottom: 1px;
+    }
+    .metric-val {
+      font-size: clamp(11.5px, 1.05vw, 13px);
+      font-weight: 700;
+      color: #F4F6FA;
+      white-space: nowrap;
+    }
+
+    .model-card[data-pos="left"] .metric-chip.secondary-chip,
+    .model-card[data-pos="right"] .metric-chip.secondary-chip {
+      display: none;
+    }
+
+    .card-cta-btn {
+      position: relative;
+      overflow: hidden;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: clamp(36px, 3.2vw, 40px);
+      padding: 0 clamp(18px, 2vw, 24px);
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #FFFFFF;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: clamp(12px, 1.05vw, 13.5px);
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+                  filter 160ms ease,
+                  border-color 160ms ease;
+    }
+    .card-cta-btn:hover {
+      filter: brightness(1.1);
+      border-color: rgba(255, 255, 255, 0.28);
+      transform: translateY(-1px);
+    }
+    .card-cta-btn:active { transform: scale(0.96); }
+
+    /* Pagination Dots */
+    .dots-row {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin: 2px 0 14px 0;
+    }
+    .dot-btn {
+      width: 8px;
+      height: 8px;
+      border-radius: 9999px;
+      border: none;
+      background: #2C3547;
+      cursor: pointer;
+      padding: 0;
+      transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1), background 220ms ease;
+    }
+    .dot-btn:hover { background: #4C5A73; }
+    .dot-btn.active { width: 26px; }
+
+    /* 4 Bottom Full-Pill Selector Tabs */
+    .bottom-pills {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 0 10px;
+    }
+
+    .model-pill-tab {
+      position: relative;
+      overflow: hidden;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: clamp(34px, 3vw, 38px);
+      padding: 0 clamp(12px, 1.4vw, 16px);
+      border-radius: 9999px;
+      background: #141A26;
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      color: #B4BFCF;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: clamp(11.5px, 1vw, 12.5px);
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 150ms ease, background 200ms ease, border-color 200ms ease, color 200ms ease;
+    }
+    .model-pill-tab:hover {
+      background: #1B2333;
+      border-color: rgba(255, 255, 255, 0.22);
+      color: #F3F5F8;
+      transform: translateY(-1px);
+    }
+    .model-pill-tab:active { transform: scale(0.96); }
+    .model-pill-tab.active {
+      color: #FFFFFF;
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+    .pill-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* Ripple Circle */
+    .ripple-circle {
+      position: absolute;
+      border-radius: 50%;
+      pointer-events: none;
+      transform: translate(-50%, -50%) scale(0);
+      animation: rippleOut 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes rippleOut {
+      to { transform: translate(-50%, -50%) scale(3.2); opacity: 0; }
+    }
+
+    /* Full-Stage High-DPI HTML5 Canvas Overlay (Guaranteed Topmost Layer!) */
+    #shatterCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 999;
+      display: none;
+    }
+
+    /* Responsive Mobile & Narrow Tablet Breakpoints */
+    @media (max-width: 700px) {
+      :root {
+        --card-w: min(252px, 68vw);
+        --card-h: 360px;
+        --side-shift: min(105px, 28vw);
+      }
+      .rotate-ctrl.left  { left: 2px; }
+      .rotate-ctrl.right { right: 2px; }
+      .rotate-lbl { display: none; }
+    }
+
+    @media (max-width: 460px) {
+      :root {
+        --card-w: min(236px, 74vw);
+        --card-h: 344px;
+        --side-shift: 72px;
+      }
+      .rotate-ctrl { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage-shell" id="stageShell">
+    <!-- Calm Editorial Matte Background Ornaments -->
+    <svg class="bg-ornament" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <g fill="none" stroke="#FFFFFF">
+        <circle cx="600" cy="375" r="230" stroke-width="1" stroke-opacity="0.065" />
+        <circle cx="600" cy="375" r="345" stroke-width="1" stroke-opacity="0.055" />
+        <circle cx="600" cy="375" r="465" stroke-width="1" stroke-opacity="0.048" />
+        <circle cx="600" cy="375" r="595" stroke-width="1" stroke-opacity="0.036" stroke-dasharray="6 10" />
+      </g>
+      <g fill="none" stroke="#FFFFFF" stroke-width="1" stroke-opacity="0.04">
+        <path d="M -30 130 C 45 180, 20 270, 92 330 C 155 385, 78 480, 128 565 C 165 625, 90 690, 145 760" />
+        <path d="M -30 210 C 30 255, 8 330, 62 382 C 110 428, 45 510, 88 590 C 118 645, 58 700, 95 760" />
+        <path d="M -30 305 C 18 345, 0 405, 38 455 C 72 500, 25 570, 52 640" />
+      </g>
+      <g fill="none" stroke="#FFFFFF" stroke-width="1" stroke-opacity="0.04">
+        <path d="M 1230 105 C 1145 160, 1180 245, 1105 310 C 1040 365, 1125 460, 1068 550 C 1025 618, 1110 685, 1055 760" />
+        <path d="M 1230 195 C 1165 245, 1192 320, 1136 374 C 1085 422, 1152 502, 1108 585 C 1076 645, 1142 698, 1105 760" />
+        <path d="M 1230 290 C 1184 330, 1200 392, 1164 442 C 1132 486, 1178 555, 1152 628" />
+      </g>
+    </svg>
+
+    <header class="hero-block">
+      <div class="eyebrow-pill">01 &bull; PILIH FITUR MODEL</div>
+      <h1 class="hero-title">Pilih Fitur untuk Memulai</h1>
+      <p class="hero-sub">Putar dan klik kartu model di tengah untuk memulai efek retak-pecah dan mencoba prediksi.</p>
+    </header>
+
+    <section class="carousel-arena" id="carouselArena" aria-label="Carousel Pemilihan Model">
+      <div class="rotate-ctrl left">
+        <button class="rotate-btn" id="btnRotateLeft" type="button" aria-label="Putar ke kiri">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+        </button>
+        <span class="rotate-lbl">Putar</span>
+      </div>
+
+      <div class="cards-deck" id="cardsDeck"></div>
+
+      <div class="rotate-ctrl right">
+        <button class="rotate-btn" id="btnRotateRight" type="button" aria-label="Putar ke kanan">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
+            <path d="M21 3v5h-5" />
+          </svg>
+        </button>
+        <span class="rotate-lbl">Putar</span>
+      </div>
+    </section>
+
+    <div class="dots-row" id="dotsRow" role="tablist" aria-label="Indikator Kartu"></div>
+    <nav class="bottom-pills" id="bottomPills" aria-label="Pilih Model Langsung"></nav>
+
+    <canvas id="shatterCanvas"></canvas>
+  </div>
+
+  <script>
+    (function () {
+      function sendToStreamlit(type, payload) {
+        window.parent.postMessage(
+          Object.assign({ isStreamlitMessage: true, type: type }, payload || {}),
+          "*"
+        );
+      }
+
+      function updateFrameHeight() {
+        const shell = document.getElementById("stageShell");
+        const rectH = shell ? Math.ceil(shell.getBoundingClientRect().height) : 690;
+        const h = Math.max(630, rectH + 14);
+        sendToStreamlit("streamlit:setFrameHeight", { height: h });
+      }
+
+      const THEMES = {
+        image: {
+          bg: "#281D14",
+          bgDeep: "#20160E",
+          border: "#D89B4A",
+          ornament: "#E8BA6D",
+          cta: "#B87A2F",
+          tagColor: "#DFB06E",
+          dotColor: "#D89B4A",
+          ripple: "rgba(216, 155, 74, 0.38)",
+        },
+        text: {
+          bg: "#132722",
+          bgDeep: "#0E1F1B",
+          border: "#4AA88D",
+          ornament: "#7CCCB3",
+          cta: "#357F6A",
+          tagColor: "#78C4AC",
+          dotColor: "#4AA88D",
+          ripple: "rgba(74, 168, 141, 0.38)",
+        },
+        tabular: {
+          bg: "#16233E",
+          bgDeep: "#101B32",
+          border: "#5B92EA",
+          ornament: "#E5B75B",
+          cta: "#2F66C2",
+          tagColor: "#8DB6F2",
+          dotColor: "#5B92EA",
+          ripple: "rgba(91, 146, 234, 0.38)",
+        },
+        extra: {
+          bg: "#2A1728",
+          bgDeep: "#211120",
+          border: "#C86E97",
+          ornament: "#E1A1BE",
+          cta: "#9E4C72",
+          tagColor: "#D992B3",
+          dotColor: "#C86E97",
+          ripple: "rgba(200, 110, 151, 0.38)",
+        },
+      };
+
+      const ILLUSTRATIONS = {
+        image: `
+          <svg viewBox="0 0 156 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M36 22V12H50M120 22V12H106M36 98V108H50M120 98V108H106" stroke="#D89B4A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            <rect x="44" y="19" width="68" height="82" rx="12" fill="#3A2A1C" stroke="#D89B4A" stroke-opacity="0.35" stroke-width="1.5"/>
+            <g stroke="#1E140C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M68 62 L59 31 C58 27 64 25 66 29 L75 56" fill="#F2E5D2"/>
+              <path d="M77 56 L86 29 C88 25 94 27 93 31 L85 62" fill="#F2E5D2"/>
+              <path d="M62 60 C60 60 58 64 59 71 L62 84 C64 91 70 94 78 94 C86 94 92 90 94 82 L96 68 C97 62 93 58 88 59 L62 60 Z" fill="#E8C99B"/>
+              <rect x="78" y="59" width="10" height="13" rx="5" fill="#D89B4A"/>
+              <rect x="86" y="62" width="9" height="12" rx="4.5" fill="#C9883A"/>
+              <path d="M62 66 C65 62 74 63 77 67 C79 70 76 75 70 75 L62 74 Z" fill="#F2E5D2"/>
+            </g>
+            <g transform="translate(10, 56)">
+              <circle cx="17" cy="17" r="16" fill="#3B2B1D" stroke="#D89B4A" stroke-width="2"/>
+              <rect x="9" y="11" width="16" height="13" rx="5.5" fill="#D89B4A" stroke="#1E140C" stroke-width="1.8"/>
+              <path d="M13 11V16M17 11V16M21 11V16" stroke="#1E140C" stroke-width="1.6" stroke-linecap="round"/>
+            </g>
+            <g transform="translate(114, 24)">
+              <circle cx="17" cy="17" r="16" fill="#3B2B1D" stroke="#E5B75B" stroke-width="2"/>
+              <path d="M11 25V12C11 10.5 13 10.5 13 12V16M13 16V10C13 8.5 15.5 8.5 15.5 10V16M15.5 16V9.5C15.5 8 18 8 18 9.5V16M18 16V11.5C18 10 20.5 10 20.5 11.5V22C20.5 25 18 27 15 27C12.5 27 11 25.8 11 25Z" fill="#F2E5D2" stroke="#1E140C" stroke-width="1.6" stroke-linejoin="round"/>
+            </g>
+          </svg>
+        `,
+        text: `
+          <svg viewBox="0 0 156 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M22 28 C22 21 27 16 34 16 H94 C101 16 106 21 106 28 V64 C106 71 101 76 94 76 H48 L32 88 L35 76 H34 C27 76 22 71 22 64 Z"
+                  fill="#E3F2EC" stroke="#0F201B" stroke-width="2.4" stroke-linejoin="round"/>
+            <line x1="36" y1="35" x2="88" y2="35" stroke="#367C68" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
+            <line x1="36" y1="48" x2="76" y2="48" stroke="#367C68" stroke-width="4" stroke-linecap="round" opacity="0.40"/>
+            <line x1="36" y1="60" x2="62" y2="60" stroke="#367C68" stroke-width="4" stroke-linecap="round" opacity="0.30"/>
+            <path d="M113 24 L120 17 M122 33 L131 30 M117 16 L119 10" stroke="#7CCCB3" stroke-width="2.2" stroke-linecap="round" opacity="0.7"/>
+            <path d="M62 48 C62 41 67 36 74 36 H126 C133 36 138 41 138 48 V86 C138 93 133 98 126 98 H120 L124 111 L107 98 H74 C67 98 62 93 62 86 Z"
+                  fill="#4BA88D" stroke="#0F201B" stroke-width="2.4" stroke-linejoin="round"/>
+            <circle cx="100" cy="68" r="22" fill="#E6F4EE" stroke="#0F201B" stroke-width="2.2"/>
+            <path d="M84 72 A 16 16 0 0 1 92 55" stroke="#C96B59" stroke-width="5" stroke-linecap="round" fill="none"/>
+            <path d="M95 53.5 A 16 16 0 0 1 106 53.5" stroke="#DFAD52" stroke-width="5" stroke-linecap="round" fill="none"/>
+            <path d="M109 55 A 16 16 0 0 1 116 72" stroke="#2D8B70" stroke-width="5" stroke-linecap="round" fill="none"/>
+            <line x1="100" y1="71" x2="111" y2="60" stroke="#0F201B" stroke-width="2.6" stroke-linecap="round"/>
+            <circle cx="100" cy="71" r="3.6" fill="#0F201B"/>
+          </svg>
+        `,
+        tabular: `
+          <svg viewBox="0 0 156 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M28 16 H84 L99 31 V102 C99 105 96 108 93 108 H34 C31 108 28 105 28 102 Z"
+                  fill="#EAF0F8" stroke="#0F192E" stroke-width="2.4" stroke-linejoin="round"/>
+            <path d="M84 16 V31 H99 Z" fill="#B8CBE6" stroke="#0F192E" stroke-width="2" stroke-linejoin="round"/>
+            <circle cx="51" cy="41" r="13" fill="#4A7FD8" stroke="#0F192E" stroke-width="2"/>
+            <circle cx="51" cy="37.5" r="4.2" fill="#EAF0F8"/>
+            <path d="M43 49.5 C44.5 45 57.5 45 59 49.5" fill="#EAF0F8"/>
+            <line x1="70" y1="36" x2="88" y2="36" stroke="#4D6A9C" stroke-width="3.5" stroke-linecap="round"/>
+            <line x1="70" y1="45" x2="85" y2="45" stroke="#89A4CC" stroke-width="3.2" stroke-linecap="round"/>
+            <line x1="39" y1="65" x2="72" y2="65" stroke="#89A4CC" stroke-width="3.5" stroke-linecap="round"/>
+            <line x1="39" y1="76" x2="66" y2="76" stroke="#89A4CC" stroke-width="3.5" stroke-linecap="round"/>
+            <line x1="39" y1="87" x2="60" y2="87" stroke="#A6BCE0" stroke-width="3.5" stroke-linecap="round"/>
+            <rect x="64" y="74" width="13" height="33" rx="3" fill="#DDA94B" stroke="#0F192E" stroke-width="2.2"/>
+            <rect x="81" y="61" width="13" height="46" rx="3" fill="#E5B75B" stroke="#0F192E" stroke-width="2.2"/>
+            <rect x="98" y="47" width="13" height="60" rx="3" fill="#E8BE67" stroke="#0F192E" stroke-width="2.2"/>
+            <rect x="115" y="34" width="13" height="73" rx="3" fill="#5B92EA" stroke="#0F192E" stroke-width="2.2"/>
+            <circle cx="118" cy="90" r="20" fill="#E5B75B" stroke="#0F192E" stroke-width="2.5"/>
+            <circle cx="118" cy="90" r="14.5" fill="none" stroke="#9B6E1D" stroke-width="1.4" stroke-dasharray="3 2.5"/>
+            <text x="118" y="96.5" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="18" fill="#182032">%</text>
+          </svg>
+        `,
+        extra: `
+          <svg viewBox="0 0 156 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M90 48 H108 L113 38 L119 56 L124 44 L128 48 H144"
+                  stroke="#C86E97" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.65"/>
+            <path d="M84 82 H102 L108 72 L115 95 L122 61 L129 88 L134 82 H146"
+                  stroke="#E3A4C1" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="62" cy="60" r="41" fill="#462441" stroke="#C86E97" stroke-width="3.2"/>
+            <circle cx="62" cy="60" r="34" fill="#F1D4E1" stroke="#221020" stroke-width="2.2"/>
+            <path d="M49 44 C53 38 64 38 66 44 C68 50 61 54 55 53 C49 52 46 49 49 44 Z" fill="#C86E97" stroke="#221020" stroke-width="1.8"/>
+            <circle cx="77" cy="48" r="6.5" fill="#DF9BB8" stroke="#221020" stroke-width="1.8"/>
+            <path d="M62 63 C68 58 80 61 81 69 C82 77 73 83 66 80 C59 77 57 67 62 63 Z" fill="#BA5D88" stroke="#221020" stroke-width="1.8"/>
+            <circle cx="46" cy="69" r="7" fill="#D888AA" stroke="#221020" stroke-width="1.8"/>
+            <circle cx="57" cy="60" r="3" fill="#7D3559"/>
+            <circle cx="71" cy="71" r="2.6" fill="#F6E3EC"/>
+            <circle cx="44" cy="55" r="2.4" fill="#A14C73"/>
+            <circle cx="79" cy="60" r="2" fill="#A14C73"/>
+            <path d="M36 46 A 28 28 0 0 1 54 32" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" opacity="0.55"/>
+          </svg>
+        `,
+      };
+
+      const PRELOADED_ILLUS = {};
+      Object.entries(ILLUSTRATIONS).forEach(([key, svgStr]) => {
+        const img = new Image();
+        img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgStr.trim());
+        PRELOADED_ILLUS[key] = img;
+      });
+
+      function buildOrnamentalFrameSVG(theme) {
+        const outerPath =
+          "M 26 22 L 106 22 C 128 22 136 8 154 8 C 172 8 180 22 202 22 L 282 22 " +
+          "A 16 16 0 0 0 298 38 L 298 394 A 16 16 0 0 0 282 410 L 26 410 " +
+          "A 16 16 0 0 0 10 394 L 10 38 A 16 16 0 0 0 26 22 Z";
+        const innerPath =
+          "M 31 30 L 109 30 C 130 30 138 17 154 17 C 170 17 178 30 199 30 L 277 30 " +
+          "A 19 19 0 0 0 290 43 L 290 389 A 19 19 0 0 0 277 402 L 31 402 " +
+          "A 19 19 0 0 0 18 389 L 18 43 A 19 19 0 0 0 31 30 Z";
+        function star(cx, cy, r) {
+          const ri = r * 0.34;
+          return `M ${cx} ${cy - r} Q ${cx + ri} ${cy - ri} ${cx + r} ${cy} Q ${cx + ri} ${cy + ri} ${cx} ${cy + r} Q ${cx - ri} ${cy + ri} ${cx - r} ${cy} Q ${cx - ri} ${cy - ri} ${cx} ${cy - r} Z`;
+        }
+        const uid = "g_" + Math.random().toString(36).slice(2, 8);
+        return `
+          <svg class="card-frame-svg" viewBox="0 0 308 432" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="${uid}" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="${theme.bg}" />
+                <stop offset="100%" stop-color="${theme.bgDeep}" />
+              </linearGradient>
+            </defs>
+            <path d="${outerPath}" fill="url(#${uid})" stroke="${theme.border}" stroke-width="2.1" />
+            <path d="${innerPath}" fill="none" stroke="${theme.border}" stroke-width="1" stroke-opacity="0.62" />
+            <g fill="none" stroke="${theme.ornament}" stroke-width="1.35" stroke-linecap="round">
+              <path d="M 134 24 C 140 19 146 21 150 25" />
+              <path d="M 174 24 C 168 19 162 21 158 25" />
+              <path d="M 142 26 C 145 28 148 27 149 25" stroke-opacity="0.7" />
+              <path d="M 166 26 C 163 28 160 27 159 25" stroke-opacity="0.7" />
+            </g>
+            <path d="${star(154, 21.5, 4.4)}" fill="${theme.ornament}" />
+            <path d="${star(31, 44, 5.2)}" fill="${theme.ornament}" />
+            <path d="${star(277, 44, 5.2)}" fill="${theme.ornament}" />
+            <path d="${star(31, 388, 5.2)}" fill="${theme.ornament}" />
+            <path d="${star(277, 388, 5.2)}" fill="${theme.ornament}" />
+            <circle cx="43" cy="36" r="1.4" fill="${theme.ornament}" opacity="0.75" />
+            <circle cx="265" cy="36" r="1.4" fill="${theme.ornament}" opacity="0.75" />
+            <circle cx="43" cy="396" r="1.4" fill="${theme.ornament}" opacity="0.75" />
+            <circle cx="265" cy="396" r="1.4" fill="${theme.ornament}" opacity="0.75" />
+            <polygon points="14,212 17.5,216 14,220 10.5,216" fill="${theme.ornament}" opacity="0.82" />
+            <polygon points="294,212 297.5,216 294,220 290.5,216" fill="${theme.ornament}" opacity="0.82" />
+            <circle cx="144" cy="406" r="1.4" fill="${theme.ornament}" opacity="0.65" />
+            <polygon points="154,403 157,406 154,409 151,406" fill="${theme.ornament}" opacity="0.85" />
+            <circle cx="164" cy="406" r="1.4" fill="${theme.ornament}" opacity="0.65" />
+          </svg>
+        `;
+      }
+
+      function fleuronSVG(color, flip) {
+        const tf = flip ? 'transform="scale(-1,1)"' : "";
+        return `<span class="tag-fleuron" style="color:${color};"><svg width="14" height="10" viewBox="0 0 14 10" fill="none"><g ${tf} transform-origin="7 5"><path d="M1 5 H7 C9.5 5 10.5 2.5 9 2 C7.8 1.6 7.5 3.2 8.8 4.2 C10.4 5.5 12.2 5.2 13 4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></g></svg></span>`;
+      }
+
+      // Universal rounded rectangle Canvas path (works on 100% of browsers without ctx.roundRect)
+      function roundedRectPath(c, x, y, w, h, r) {
+        const rr = Math.min(r, w / 2, h / 2);
+        c.beginPath();
+        c.moveTo(x + rr, y);
+        c.lineTo(x + w - rr, y);
+        c.quadraticCurveTo(x + w, y, x + w, y + rr);
+        c.lineTo(x + w, y + h - rr);
+        c.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+        c.lineTo(x + rr, y + h);
+        c.quadraticCurveTo(x, y + h, x, y + h - rr);
+        c.lineTo(x, y + rr);
+        c.quadraticCurveTo(x, y, x + rr, y);
+        c.closePath();
+      }
+
+      let modelsData = [
+        { id: "image",   num: "01", short_name: "Image (RPS)",       title: "Rock Paper Scissors",      tag: "TASK 01 • VISION",   acc: "100.00%", input_mode: "Gambar / Kamera", hint: "Deteksi gestur tangan Batu, Kertas, atau Gunting dari foto." },
+        { id: "text",    num: "02", short_name: "Text (Sentiment)",  title: "Sentiment Analysis",       tag: "TASK 02 • NLP",      acc: "84.27%",  input_mode: "Teks / CSV",      hint: "Tentukan nada ulasan produk: Positif, Netral, atau Negatif." },
+        { id: "tabular", num: "03", short_name: "Tabular (Income)",  title: "Adult Income Census",      tag: "TASK 03 • TABULAR",  acc: "85.93%",  input_mode: "Profil / CSV",    hint: "Estimasi kategori gaji <=50K atau >50K dari profil sensus." },
+        { id: "extra",   num: "04", short_name: "Clinical (Cancer)", title: "Breast Cancer Diagnostic", tag: "EXTRA • CLINICAL",   acc: "98.25%",  input_mode: "Slider / CSV",    hint: "Klasifikasi profil sel tumor Jinak (Benign) vs Ganas (Malignant)." },
+      ];
+
+      let activeIdx = 2;
+      let initialized = false;
+      let isShattering = false;
+
+      const stageShell = document.getElementById("stageShell");
+      const cardsDeck = document.getElementById("cardsDeck");
+      const dotsRow = document.getElementById("dotsRow");
+      const bottomPills = document.getElementById("bottomPills");
+      const carouselArena = document.getElementById("carouselArena");
+      const shatterCanvas = document.getElementById("shatterCanvas");
+
+      function spawnRipple(el, evt, color) {
+        const rect = el.getBoundingClientRect();
+        const x = evt && evt.clientX ? evt.clientX - rect.left : rect.width / 2;
+        const y = evt && evt.clientY ? evt.clientY - rect.top : rect.height / 2;
+        const span = document.createElement("span");
+        span.className = "ripple-circle";
+        const size = Math.max(rect.width, rect.height) * 0.85;
+        span.style.width = size + "px";
+        span.style.height = size + "px";
+        span.style.left = x + "px";
+        span.style.top = y + "px";
+        span.style.background = color || "rgba(255, 255, 255, 0.22)";
+        el.appendChild(span);
+        setTimeout(() => span.remove(), 500);
+      }
+
+      function getCardPosition(idx) {
+        const n = modelsData.length;
+        const diff = (idx - activeIdx + n) % n;
+        if (diff === 0) return "center";
+        if (diff === 1) return "right";
+        if (diff === n - 1) return "left";
+        return "back";
+      }
+
+      function renderDeckDOM() {
+        cardsDeck.innerHTML = "";
+        dotsRow.innerHTML = "";
+        bottomPills.innerHTML = "";
+
+        modelsData.forEach((m, idx) => {
+          const theme = THEMES[m.id] || THEMES.tabular;
+          const pos = getCardPosition(idx);
+
+          const cardEl = document.createElement("article");
+          cardEl.className = "model-card";
+          cardEl.dataset.index = String(idx);
+          cardEl.dataset.id = m.id;
+          cardEl.dataset.pos = pos;
+          cardEl.innerHTML = `
+            ${buildOrnamentalFrameSVG(theme)}
+            <div class="card-inner">
+              <div class="card-illus-wrap">${ILLUSTRATIONS[m.id] || ILLUSTRATIONS.tabular}</div>
+              <div class="card-headings">
+                <h2 class="card-title">${escapeHtml(m.title)}</h2>
+                <div class="card-tag-row" style="color:${theme.tagColor};">
+                  ${fleuronSVG(theme.ornament, false)}
+                  <span>${escapeHtml(m.tag)}</span>
+                  ${fleuronSVG(theme.ornament, true)}
+                </div>
+                ${m.hint ? `<p class="card-mini-desc">${escapeHtml(m.hint)}</p>` : ""}
+              </div>
+              <div class="card-metrics-row">
+                <div class="metric-chip">
+                  <span class="metric-lbl">AKURASI</span>
+                  <span class="metric-val">${escapeHtml(m.acc)}</span>
+                </div>
+                <div class="metric-chip secondary-chip">
+                  <span class="metric-lbl">UJI</span>
+                  <span class="metric-val">${escapeHtml(m.input_mode)}</span>
+                </div>
+              </div>
+              <button class="card-cta-btn" type="button" style="background:${theme.cta};">
+                <span class="cta-text">${pos === "center" ? "Buka &amp; Coba &rarr;" : "Pilih Model"}</span>
+              </button>
+            </div>
+          `;
+
+          // Clicking side card rotates to center; clicking active center card triggers Crack & Shatter!
+          cardEl.addEventListener("click", (evt) => {
+            if (isShattering) return;
+            const curPos = cardEl.dataset.pos;
+            if (curPos === "left" || curPos === "right") {
+              rotateTo(idx);
+            } else if (curPos === "center") {
+              triggerCrackAndShatter(cardEl, m, theme, evt);
+            }
+          });
+
+          const ctaBtn = cardEl.querySelector(".card-cta-btn");
+          ctaBtn.addEventListener("click", (evt) => {
+            evt.stopPropagation();
+            if (isShattering) return;
+            spawnRipple(ctaBtn, evt, theme.ripple);
+            const curPos = cardEl.dataset.pos;
+            if (curPos !== "center") {
+              rotateTo(idx);
+            } else {
+              triggerCrackAndShatter(cardEl, m, theme, evt);
+            }
+          });
+
+          cardsDeck.appendChild(cardEl);
+
+          const dotBtn = document.createElement("button");
+          dotBtn.type = "button";
+          dotBtn.className = "dot-btn" + (idx === activeIdx ? " active" : "");
+          dotBtn.setAttribute("aria-label", "Pilih " + m.title);
+          if (idx === activeIdx) dotBtn.style.background = theme.border;
+          dotBtn.addEventListener("click", () => {
+            if (!isShattering) rotateTo(idx);
+          });
+          dotsRow.appendChild(dotBtn);
+
+          const pillBtn = document.createElement("button");
+          pillBtn.type = "button";
+          pillBtn.className = "model-pill-tab" + (idx === activeIdx ? " active" : "");
+          if (idx === activeIdx) pillBtn.style.background = theme.cta;
+          pillBtn.innerHTML = `<span class="pill-dot" style="background:${idx === activeIdx ? "#FFFFFF" : theme.dotColor};"></span><span>${escapeHtml(m.num)}. ${escapeHtml(m.short_name)}</span>`;
+          pillBtn.addEventListener("click", (evt) => {
+            if (isShattering) return;
+            spawnRipple(pillBtn, evt, theme.ripple);
+            rotateTo(idx);
+          });
+          bottomPills.appendChild(pillBtn);
+        });
+
+        updateFrameHeight();
+      }
+
+      function syncPositions() {
+        const cards = cardsDeck.querySelectorAll(".model-card");
+        const dots = dotsRow.querySelectorAll(".dot-btn");
+        const pills = bottomPills.querySelectorAll(".model-pill-tab");
+
+        cards.forEach((cardEl, idx) => {
+          const pos = getCardPosition(idx);
+          cardEl.dataset.pos = pos;
+          const ctaText = cardEl.querySelector(".cta-text");
+          if (ctaText) {
+            ctaText.innerHTML = pos === "center" ? "Buka &amp; Coba &rarr;" : "Pilih Model";
+          }
+        });
+
+        modelsData.forEach((m, idx) => {
+          const theme = THEMES[m.id] || THEMES.tabular;
+          const isAct = idx === activeIdx;
+          if (dots[idx]) {
+            dots[idx].classList.toggle("active", isAct);
+            dots[idx].style.background = isAct ? theme.border : "#2C3547";
+          }
+          if (pills[idx]) {
+            pills[idx].classList.toggle("active", isAct);
+            pills[idx].style.background = isAct ? theme.cta : "#141A26";
+            const dotSpan = pills[idx].querySelector(".pill-dot");
+            if (dotSpan) dotSpan.style.background = isAct ? "#FFFFFF" : theme.dotColor;
+          }
+        });
+      }
+
+      function rotateTo(newIdx) {
+        const n = modelsData.length;
+        activeIdx = ((newIdx % n) + n) % n;
+        syncPositions();
+      }
+
+      function rotateStep(delta) {
+        rotateTo(activeIdx + delta);
+      }
+
+      const btnLeft = document.getElementById("btnRotateLeft");
+      const btnRight = document.getElementById("btnRotateRight");
+      btnLeft.addEventListener("click", (evt) => {
+        if (isShattering) return;
+        spawnRipple(btnLeft, evt, "rgba(255,255,255,0.2)");
+        rotateStep(-1);
+      });
+      btnRight.addEventListener("click", (evt) => {
+        if (isShattering) return;
+        spawnRipple(btnRight, evt, "rgba(255,255,255,0.2)");
+        rotateStep(1);
+      });
+
+      window.addEventListener("keydown", (evt) => {
+        if (isShattering) return;
+        if (evt.key === "ArrowLeft") {
+          evt.preventDefault();
+          rotateStep(-1);
+        } else if (evt.key === "ArrowRight") {
+          evt.preventDefault();
+          rotateStep(1);
+        }
+      });
+
+      let dragStartX = null;
+      let dragStartY = null;
+      carouselArena.addEventListener("pointerdown", (evt) => {
+        if (isShattering) return;
+        if (evt.target.closest("button")) return;
+        dragStartX = evt.clientX;
+        dragStartY = evt.clientY;
+      });
+      carouselArena.addEventListener("pointerup", (evt) => {
+        if (dragStartX === null || isShattering) return;
+        const dx = evt.clientX - dragStartX;
+        const dy = evt.clientY - dragStartY;
+        dragStartX = null;
+        dragStartY = null;
+        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          rotateStep(dx < 0 ? 1 : -1);
+        }
+      });
+
+      function drawCardSnapshotCanvas(cardW, cardH, model, theme, dpr) {
+        const off = document.createElement("canvas");
+        off.width = Math.max(1, Math.round(cardW * dpr));
+        off.height = Math.max(1, Math.round(cardH * dpr));
+        const c = off.getContext("2d");
+        c.scale(dpr, dpr);
+
+        const sx = cardW / 308;
+        const sy = cardH / 432;
+        c.save();
+        c.scale(sx, sy);
+
+        const outer = new Path2D(
+          "M 26 22 L 106 22 C 128 22 136 8 154 8 C 172 8 180 22 202 22 L 282 22 " +
+          "A 16 16 0 0 0 298 38 L 298 394 A 16 16 0 0 0 282 410 L 26 410 " +
+          "A 16 16 0 0 0 10 394 L 10 38 A 16 16 0 0 0 26 22 Z"
+        );
+        const inner = new Path2D(
+          "M 31 30 L 109 30 C 130 30 138 17 154 17 C 170 17 178 30 199 30 L 277 30 " +
+          "A 19 19 0 0 0 290 43 L 290 389 A 19 19 0 0 0 277 402 L 31 402 " +
+          "A 19 19 0 0 0 18 389 L 18 43 A 19 19 0 0 0 31 30 Z"
+        );
+
+        const grad = c.createLinearGradient(0, 0, 0, 432);
+        grad.addColorStop(0, theme.bg);
+        grad.addColorStop(1, theme.bgDeep);
+        c.fillStyle = grad;
+        c.fill(outer);
+
+        c.strokeStyle = theme.border;
+        c.lineWidth = 2.2;
+        c.stroke(outer);
+
+        c.strokeStyle = theme.border;
+        c.globalAlpha = 0.62;
+        c.lineWidth = 1;
+        c.stroke(inner);
+        c.globalAlpha = 1;
+
+        c.fillStyle = theme.ornament;
+        [[154, 21.5, 4.4], [31, 44, 5.2], [277, 44, 5.2], [31, 388, 5.2], [277, 388, 5.2]].forEach(([cx, cy, r]) => {
+          c.beginPath();
+          c.moveTo(cx, cy - r);
+          c.lineTo(cx + r * 0.35, cy - r * 0.35);
+          c.lineTo(cx + r, cy);
+          c.lineTo(cx + r * 0.35, cy + r * 0.35);
+          c.lineTo(cx, cy + r);
+          c.lineTo(cx - r * 0.35, cy + r * 0.35);
+          c.lineTo(cx - r, cy);
+          c.lineTo(cx - r * 0.35, cy - r * 0.35);
+          c.closePath();
+          c.fill();
+        });
+
+        let drewIllus = false;
+        try {
+          const illImg = PRELOADED_ILLUS[model.id];
+          if (illImg && illImg.complete && illImg.naturalWidth > 0) {
+            c.drawImage(illImg, 76, 48, 156, 120);
+            drewIllus = true;
+          }
+        } catch (_e) {
+          drewIllus = false;
+        }
+        if (!drewIllus) {
+          c.fillStyle = "rgba(255, 255, 255, 0.11)";
+          roundedRectPath(c, 96, 62, 116, 90, 22);
+          c.fill();
+          c.fillStyle = theme.ornament;
+          c.globalAlpha = 0.72;
+          c.beginPath();
+          c.arc(154, 107, 26, 0, Math.PI * 2);
+          c.fill();
+          c.globalAlpha = 1;
+        }
+
+        c.fillStyle = "#F6F7FA";
+        c.font = "600 23px Fraunces, Georgia, serif";
+        c.textAlign = "center";
+        c.fillText(model.title, 154, 214, 244);
+
+        c.fillStyle = theme.tagColor;
+        c.font = "700 10.5px 'Plus Jakarta Sans', sans-serif";
+        c.fillText(model.tag, 154, 238, 230);
+
+        c.fillStyle = "rgba(8, 12, 20, 0.40)";
+        c.strokeStyle = "rgba(255, 255, 255, 0.12)";
+        c.lineWidth = 1;
+        roundedRectPath(c, 38, 262, 108, 46, 23); c.fill(); c.stroke();
+        roundedRectPath(c, 162, 262, 108, 46, 23); c.fill(); c.stroke();
+
+        c.fillStyle = "rgba(235, 240, 248, 0.65)";
+        c.font = "700 9px 'Plus Jakarta Sans', sans-serif";
+        c.fillText("AKURASI", 92, 279);
+        c.fillText("UJI", 216, 279);
+        c.fillStyle = "#F4F6FA";
+        c.font = "700 13px 'Plus Jakarta Sans', sans-serif";
+        c.fillText(model.acc, 92, 297);
+        c.fillText(model.input_mode, 216, 297, 94);
+
+        c.fillStyle = theme.cta;
+        roundedRectPath(c, 70, 336, 168, 41, 20.5);
+        c.fill();
+        c.fillStyle = "#FFFFFF";
+        c.font = "700 13.5px 'Plus Jakarta Sans', sans-serif";
+        c.fillText("Buka & Coba →", 154, 361);
+
+        c.restore();
+        return off;
+      }
+
+      // Always-Visible 3-Phase Crack (0-420ms) + 28-Shard Shatter (420-1040ms) + Open (1100ms)
+      function triggerCrackAndShatter(cardEl, model, theme, clickEvt) {
+        if (isShattering) return;
+        isShattering = true;
+
+        const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const stageRect = stageShell.getBoundingClientRect();
+        const cardRect = cardEl.getBoundingClientRect();
+        const cardLeft = cardRect.left - stageRect.left;
+        const cardTop = cardRect.top - stageRect.top;
+        const cardW = cardRect.width;
+        const cardH = cardRect.height;
+
+        const rawX = clickEvt && clickEvt.clientX ? clickEvt.clientX - cardRect.left : cardW * 0.5;
+        const rawY = clickEvt && clickEvt.clientY ? clickEvt.clientY - cardRect.top : cardH * 0.78;
+        const impX = Math.max(36, Math.min(cardW - 36, rawX));
+        const impY = Math.max(36, Math.min(cardH - 36, rawY));
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        shatterCanvas.width = Math.max(1, Math.round(stageRect.width * dpr));
+        shatterCanvas.height = Math.max(1, Math.round(stageRect.height * dpr));
+        shatterCanvas.style.display = "block";
+        const ctx = shatterCanvas.getContext("2d");
+
+        const snapshot = drawCardSnapshotCanvas(cardW, cardH, model, theme, dpr);
+
+        const rays = [];
+        const rayCount = 14;
+        for (let i = 0; i < rayCount; i++) {
+          const baseA = (Math.PI * 2 * i) / rayCount - Math.PI / 2;
+          const jitter = ((i * 37) % 11 - 5) * 0.03;
+          const ang = baseA + jitter;
+          const dx = Math.cos(ang);
+          const dy = Math.sin(ang);
+          let tMax = 1e6;
+          if (dx > 1e-5) tMax = Math.min(tMax, (cardW - impX) / dx);
+          if (dx < -1e-5) tMax = Math.min(tMax, (0 - impX) / dx);
+          if (dy > 1e-5) tMax = Math.min(tMax, (cardH - impY) / dy);
+          if (dy < -1e-5) tMax = Math.min(tMax, (0 - impY) / dy);
+          const midFrac = 0.36 + ((i * 19) % 7) * 0.03;
+          const midT = tMax * midFrac;
+          const perpX = -dy * ((i % 2 === 0 ? 1 : -1) * 7.5);
+          const perpY = dx * ((i % 2 === 0 ? 1 : -1) * 7.5);
+          const midPt = [
+            Math.max(4, Math.min(cardW - 4, impX + dx * midT + perpX)),
+            Math.max(4, Math.min(cardH - 4, impY + dy * midT + perpY)),
+          ];
+          const edgePt = [impX + dx * tMax, impY + dy * tMax];
+          rays.push({ ang, dx, dy, tMax, midPt, edgePt });
+        }
+
+        // 28 crisp interlocking shards (14 inner wedges + 14 outer quads)
+        const shards = [];
+        for (let i = 0; i < rayCount; i++) {
+          const rA = rays[i];
+          const rB = rays[(i + 1) % rayCount];
+          shards.push(makeShard([[impX, impY], rA.midPt, rB.midPt], impX, impY, true, i));
+
+          const outerPoly = [rA.midPt, rA.edgePt];
+          const corner = cornerBetween(rA.edgePt, rB.edgePt, cardW, cardH);
+          if (corner) outerPoly.push(corner);
+          outerPoly.push(rB.edgePt, rB.midPt);
+          shards.push(makeShard(outerPoly, impX, impY, false, i + rayCount));
+        }
+
+        if (!reducedMotion) {
+          cardEl.classList.add("card-shaking");
+        }
+
+        const CRACK_MS = 420;
+        const SHATTER_END_MS = 1040;
+        const TOTAL_MS = 1100;
+        let phase2Started = false;
+        const tStart = performance.now();
+
+        function frame(now) {
+          const elapsed = now - tStart;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, stageRect.width, stageRect.height);
+
+          if (elapsed < CRACK_MS) {
+            // PHASE 1: Crisp Unmistakable Spiderweb Fracture Cracks (Ivory + Ice Blue + Dark Core)
+            const p = easeOutCubic(Math.min(1, elapsed / CRACK_MS));
+
+            // Expanding calm circular ripple at impact point
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cardLeft + impX, cardTop + impY, 8 + p * 68, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(240, 245, 252, ${(1 - p) * 0.55})`;
+            ctx.lineWidth = 2.0;
+            ctx.stroke();
+            ctx.restore();
+
+            ctx.save();
+            ctx.translate(cardLeft, cardTop);
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+            ctx.beginPath();
+            ctx.rect(0, 0, cardW, cardH);
+            ctx.clip();
+
+            // Subtle dark impact star dot
+            ctx.beginPath();
+            ctx.arc(impX, impY, 3.5 + p * 2.5, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(248, 245, 238, 0.9)";
+            ctx.fill();
+
+            rays.forEach((r, idx) => {
+              const pRay = Math.min(1, p * 1.3 - (idx % 3) * 0.05);
+              if (pRay <= 0) return;
+
+              let endX, endY, passedMid = false;
+              if (pRay < 0.44) {
+                const f = pRay / 0.44;
+                endX = impX + (r.midPt[0] - impX) * f;
+                endY = impY + (r.midPt[1] - impY) * f;
+              } else {
+                passedMid = true;
+                const f = (pRay - 0.44) / 0.56;
+                endX = r.midPt[0] + (r.edgePt[0] - r.midPt[0]) * f;
+                endY = r.midPt[1] + (r.edgePt[1] - r.midPt[1]) * f;
+              }
+
+              // Dark depth crevice shadow under crack
+              ctx.beginPath();
+              ctx.moveTo(impX - 1, impY + 1.5);
+              if (passedMid) ctx.lineTo(r.midPt[0] - 1, r.midPt[1] + 1.5);
+              ctx.lineTo(endX - 1, endY + 1.5);
+              ctx.strokeStyle = "rgba(6, 10, 18, 0.72)";
+              ctx.lineWidth = 3.2;
+              ctx.stroke();
+
+              // Pale ice-blue bevel
+              ctx.beginPath();
+              ctx.moveTo(impX + 1.2, impY + 0.8);
+              if (passedMid) ctx.lineTo(r.midPt[0] + 1.2, r.midPt[1] + 0.8);
+              ctx.lineTo(endX + 1.2, endY + 0.8);
+              ctx.strokeStyle = "rgba(189, 218, 250, 0.85)";
+              ctx.lineWidth = 1.6;
+              ctx.stroke();
+
+              // Crisp ivory primary crack
+              ctx.beginPath();
+              ctx.moveTo(impX, impY);
+              if (passedMid) ctx.lineTo(r.midPt[0], r.midPt[1]);
+              ctx.lineTo(endX, endY);
+              ctx.strokeStyle = "rgba(249, 246, 238, 0.96)";
+              ctx.lineWidth = 2.3;
+              ctx.stroke();
+
+              // Concentric ring fracture connecting midpoints
+              if (p > 0.36) {
+                const ringP = Math.min(1, (p - 0.36) / 0.64);
+                const rNext = rays[(idx + 1) % rayCount];
+                const rx = r.midPt[0] + (rNext.midPt[0] - r.midPt[0]) * ringP;
+                const ry = r.midPt[1] + (rNext.midPt[1] - r.midPt[1]) * ringP;
+                ctx.beginPath();
+                ctx.moveTo(r.midPt[0], r.midPt[1]);
+                ctx.lineTo(rx, ry);
+                ctx.strokeStyle = "rgba(232, 241, 252, 0.82)";
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+              }
+            });
+            ctx.restore();
+          } else {
+            // PHASE 2: 28 Matte Polygonal Shards Splitting, Drifting, Rotating & Fading
+            if (!phase2Started) {
+              phase2Started = true;
+              cardEl.style.visibility = "hidden";
+              stageShell.classList.add("stage-shattering");
+            }
+
+            const tNorm = Math.min(1, (elapsed - CRACK_MS) / (SHATTER_END_MS - CRACK_MS));
+            const moveEase = easeOutQuart(tNorm);
+            const fadeEase = tNorm < 0.28 ? 1 : Math.max(0, 1 - Math.pow((tNorm - 0.28) / 0.72, 1.4));
+            const motionMult = reducedMotion ? 0.45 : 1.0;
+
+            shards.forEach((sh) => {
+              const dx = sh.vx * moveEase * motionMult;
+              const dy = (sh.vy * moveEase + sh.gravity * tNorm * tNorm) * motionMult;
+              const rot = sh.vRot * moveEase * motionMult;
+              const sc = 1 - tNorm * 0.08;
+
+              ctx.save();
+              ctx.globalAlpha = fadeEase;
+              ctx.translate(cardLeft + sh.cx + dx, cardTop + sh.cy + dy);
+              ctx.rotate(rot);
+              ctx.scale(sc, sc);
+
+              // Depth drop shadow under shard
+              ctx.beginPath();
+              sh.localPoly.forEach(([px, py], k) => {
+                if (k === 0) ctx.moveTo(px + 3, py + 7);
+                else ctx.lineTo(px + 3, py + 7);
+              });
+              ctx.closePath();
+              ctx.fillStyle = "rgba(0, 0, 0, 0.32)";
+              ctx.fill();
+
+              // Clipped piece of actual card snapshot
+              ctx.beginPath();
+              sh.localPoly.forEach(([px, py], k) => {
+                if (k === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+              });
+              ctx.closePath();
+              ctx.save();
+              ctx.clip();
+              ctx.drawImage(snapshot, 0, 0, snapshot.width, snapshot.height, -sh.cx, -sh.cy, cardW, cardH);
+              ctx.restore();
+
+              // Crisp fractured hairline edge
+              ctx.strokeStyle = "rgba(238, 244, 252, 0.68)";
+              ctx.lineWidth = 1.25;
+              ctx.stroke();
+
+              ctx.restore();
+            });
+          }
+
+          if (elapsed < TOTAL_MS) {
+            requestAnimationFrame(frame);
+          } else {
+            ctx.clearRect(0, 0, stageRect.width, stageRect.height);
+            emitOpenModel(model.id);
+          }
+        }
+
+        requestAnimationFrame(frame);
+      }
+
+      function makeShard(poly, impX, impY, isInner, seedIdx) {
+        let cx = 0, cy = 0;
+        poly.forEach(([x, y]) => { cx += x; cy += y; });
+        cx /= poly.length;
+        cy /= poly.length;
+        const dx = cx - impX;
+        const dy = cy - impY;
+        const dist = Math.hypot(dx, dy) || 1;
+        const speed = (isInner ? 96 : 142) + ((seedIdx * 29) % 54);
+        const dirSign = seedIdx % 2 === 0 ? 1 : -1;
+        return {
+          cx,
+          cy,
+          localPoly: poly.map(([x, y]) => [x - cx, y - cy]),
+          vx: (dx / dist) * speed,
+          vy: (dy / dist) * speed - (isInner ? 12 : 6),
+          gravity: 50 + ((seedIdx * 17) % 34),
+          vRot: dirSign * (0.22 + ((seedIdx * 13) % 18) * 0.022),
+        };
+      }
+
+      function cornerBetween(pA, pB, w, h) {
+        const eps = 2.5;
+        const edgeOf = ([x, y]) => {
+          if (y <= eps) return 0;
+          if (x >= w - eps) return 1;
+          if (y >= h - eps) return 2;
+          return 3;
+        };
+        const eA = edgeOf(pA);
+        const eB = edgeOf(pB);
+        if (eA === eB) return null;
+        if (eA === 0 && eB === 1) return [w, 0];
+        if (eA === 1 && eB === 2) return [w, h];
+        if (eA === 2 && eB === 3) return [0, h];
+        if (eA === 3 && eB === 0) return [0, 0];
+        return null;
+      }
+
+      function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+      function easeOutQuart(t) { return 1 - Math.pow(1 - t, 4); }
+
+      function emitOpenModel(modelId) {
+        sendToStreamlit("streamlit:setComponentValue", {
+          value: {
+            action: "open_model",
+            model_id: modelId,
+            event_id: Date.now() + "_" + Math.random().toString(36).slice(2, 8),
+          },
+          dataType: "json",
+        });
+      }
+
+      function escapeHtml(str) {
+        return String(str || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      let lastModelsJson = "";
+      window.addEventListener("message", (event) => {
+        const data = event.data;
+        if (!data || data.type !== "streamlit:render") return;
+
+        const args = data.args || {};
+        const incomingJson = Array.isArray(args.models) ? JSON.stringify(args.models) : "";
+        if (Array.isArray(args.models) && args.models.length > 0) {
+          modelsData = args.models;
+        }
+        if (!initialized) {
+          if (typeof args.initial_index === "number") {
+            activeIdx = ((args.initial_index % modelsData.length) + modelsData.length) % modelsData.length;
+          }
+          initialized = true;
+          lastModelsJson = incomingJson;
+          isShattering = false;
+          stageShell.classList.remove("stage-shattering");
+          shatterCanvas.style.display = "none";
+          renderDeckDOM();
+        } else if (!isShattering && incomingJson && incomingJson !== lastModelsJson) {
+          lastModelsJson = incomingJson;
+          renderDeckDOM();
+        }
+        setTimeout(updateFrameHeight, 60);
+      });
+
+      renderDeckDOM();
+      if (typeof ResizeObserver !== "undefined") {
+        const ro = new ResizeObserver(() => updateFrameHeight());
+        ro.observe(stageShell);
+      }
+      window.addEventListener("resize", () => updateFrameHeight());
+      window.addEventListener("load", () => {
+        sendToStreamlit("streamlit:componentReady", { apiVersion: 1 });
+        setTimeout(updateFrameHeight, 80);
+      });
+      sendToStreamlit("streamlit:componentReady", { apiVersion: 1 });
+      updateFrameHeight();
+    })();
+  </script>
+</body>
+</html>

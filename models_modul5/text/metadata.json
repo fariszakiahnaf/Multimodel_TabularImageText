@@ -1,0 +1,260 @@
+{
+  "task_name": "Task 2 \u2014 Text Classification (Fine-Tuned BERT)",
+  "model_name": "Fine-Tuned BERT Transformer (BertForSequenceClassification, WordPiece)",
+  "backbone_id": "google/bert_uncased_L-4_H-256_A-4",
+  "dataset_name": "Real 3-Class Product Reviews (Zero Synthetic Templates)",
+  "class_names": [
+    "negative",
+    "neutral",
+    "positive"
+  ],
+  "vocab_size": 30522,
+  "max_length": 128,
+  "total_params": 11171331,
+  "num_samples": 13100,
+  "num_train": 9170,
+  "num_train_aug": 10716,
+  "num_val": 1965,
+  "num_test": 1965,
+  "accuracy": 0.8427,
+  "test_loss": 0.3853,
+  "f1_macro": 0.7748,
+  "confusion_matrix": [
+    [
+      137,
+      18,
+      11
+    ],
+    [
+      110,
+      479,
+      85
+    ],
+    [
+      24,
+      61,
+      1040
+    ]
+  ],
+  "classification_report": {
+    "negative": {
+      "precision": 0.5055350553505535,
+      "recall": 0.8253012048192772,
+      "f1-score": 0.6270022883295194,
+      "support": 166.0
+    },
+    "neutral": {
+      "precision": 0.8584229390681004,
+      "recall": 0.7106824925816023,
+      "f1-score": 0.7775974025974026,
+      "support": 674.0
+    },
+    "positive": {
+      "precision": 0.9154929577464789,
+      "recall": 0.9244444444444444,
+      "f1-score": 0.9199469261388766,
+      "support": 1125.0
+    },
+    "accuracy": 0.8427480916030534,
+    "macro avg": {
+      "precision": 0.7598169840550443,
+      "recall": 0.8201427139484414,
+      "f1-score": 0.7748488723552662,
+      "support": 1965.0
+    },
+    "weighted avg": {
+      "precision": 0.8612852201449773,
+      "recall": 0.8427480916030534,
+      "f1-score": 0.8463731914094584,
+      "support": 1965.0
+    }
+  },
+  "history": {
+    "train_loss": [
+      0.7081,
+      0.4408,
+      0.3618
+    ],
+    "val_loss": [
+      0.4492,
+      0.3852,
+      0.3724
+    ],
+    "train_acc": [
+      0.6841,
+      0.8235,
+      0.8588
+    ],
+    "val_acc": [
+      0.8117,
+      0.8433,
+      0.8514
+    ]
+  },
+  "top_keywords": {
+    "negative": [
+      {
+        "term": "not",
+        "count": 504
+      },
+      {
+        "term": "mouse",
+        "count": 379
+      },
+      {
+        "term": "after",
+        "count": 216
+      },
+      {
+        "term": "working",
+        "count": 195
+      },
+      {
+        "term": "keyboard",
+        "count": 187
+      },
+      {
+        "term": "work",
+        "count": 181
+      },
+      {
+        "term": "use",
+        "count": 180
+      },
+      {
+        "term": "charge",
+        "count": 160
+      },
+      {
+        "term": "stopped",
+        "count": 138
+      },
+      {
+        "term": "then",
+        "count": 120
+      },
+      {
+        "term": "off",
+        "count": 116
+      },
+      {
+        "term": "even",
+        "count": 113
+      }
+    ],
+    "neutral": [
+      {
+        "term": "not",
+        "count": 1096
+      },
+      {
+        "term": "mouse",
+        "count": 801
+      },
+      {
+        "term": "work",
+        "count": 553
+      },
+      {
+        "term": "use",
+        "count": 470
+      },
+      {
+        "term": "after",
+        "count": 450
+      },
+      {
+        "term": "working",
+        "count": 420
+      },
+      {
+        "term": "charge",
+        "count": 387
+      },
+      {
+        "term": "sound",
+        "count": 367
+      },
+      {
+        "term": "good",
+        "count": 340
+      },
+      {
+        "term": "like",
+        "count": 322
+      },
+      {
+        "term": "stopped",
+        "count": 302
+      },
+      {
+        "term": "keyboard",
+        "count": 290
+      }
+    ],
+    "positive": [
+      {
+        "term": "great",
+        "count": 2349
+      },
+      {
+        "term": "sound",
+        "count": 1605
+      },
+      {
+        "term": "mouse",
+        "count": 1421
+      },
+      {
+        "term": "good",
+        "count": 1344
+      },
+      {
+        "term": "not",
+        "count": 1235
+      },
+      {
+        "term": "love",
+        "count": 1153
+      },
+      {
+        "term": "use",
+        "count": 1076
+      },
+      {
+        "term": "quality",
+        "count": 1039
+      },
+      {
+        "term": "like",
+        "count": 936
+      },
+      {
+        "term": "keyboard",
+        "count": 844
+      },
+      {
+        "term": "speaker",
+        "count": 827
+      },
+      {
+        "term": "works",
+        "count": 725
+      }
+    ]
+  },
+  "sample_reviews": [
+    {
+      "label": "Positive Example",
+      "text": "awesome little speaker perfect mix of being portable with good quality sound very happy with this little guy"
+    },
+    {
+      "label": "Neutral Example",
+      "text": "doesn light up since got it and only one headphone work"
+    },
+    {
+      "label": "Negative Example",
+      "text": "i missed the return window by two days and the product which was gift ended up being damaged very disappointed and stuck with damaged item the microphone did not work do not get this item"
+    }
+  ]
+}

@@ -1,0 +1,168 @@
+{
+  "task_name": "Task 1 \u2014 Image Classification (Transfer Learning)",
+  "model_name": "MobileNetV2 (Network Surgery: Frozen ImageNet + Dropout 0.3 + Dense 3)",
+  "dataset_name": "Rock-Paper-Scissors Full Dataset (2,520 Images, 840/Class)",
+  "class_names": [
+    "paper",
+    "rock",
+    "scissors"
+  ],
+  "img_size": [
+    160,
+    160
+  ],
+  "num_train_images": 1764,
+  "num_val_images": 378,
+  "num_test_images": 378,
+  "total_params": 2227715,
+  "trainable_params": 3843,
+  "accuracy": 1.0,
+  "test_loss": 0.0064,
+  "f1_macro": 1.0,
+  "confusion_matrix": [
+    [
+      126,
+      0,
+      0
+    ],
+    [
+      0,
+      126,
+      0
+    ],
+    [
+      0,
+      0,
+      126
+    ]
+  ],
+  "classification_report": {
+    "paper": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 126.0
+    },
+    "rock": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 126.0
+    },
+    "scissors": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 126.0
+    },
+    "accuracy": 1.0,
+    "macro avg": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 378.0
+    },
+    "weighted avg": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 378.0
+    }
+  },
+  "history": {
+    "train_loss": [
+      0.4511,
+      0.1823,
+      0.1308,
+      0.0965,
+      0.0829,
+      0.0762,
+      0.0669,
+      0.0612,
+      0.0577,
+      0.0486,
+      0.0521,
+      0.0441,
+      0.0461,
+      0.0393,
+      0.0419
+    ],
+    "val_loss": [
+      0.1452,
+      0.0864,
+      0.0469,
+      0.0357,
+      0.0284,
+      0.0225,
+      0.0246,
+      0.0198,
+      0.0129,
+      0.0116,
+      0.0112,
+      0.0091,
+      0.0083,
+      0.008,
+      0.0071
+    ],
+    "train_acc": [
+      0.8441,
+      0.9563,
+      0.9671,
+      0.9779,
+      0.981,
+      0.9799,
+      0.9821,
+      0.9864,
+      0.9853,
+      0.9887,
+      0.9853,
+      0.987,
+      0.9881,
+      0.9906,
+      0.987
+    ],
+    "val_acc": [
+      0.9894,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "samples": [
+    {
+      "file": "rock_1.png",
+      "true_label": "rock"
+    },
+    {
+      "file": "rock_2.png",
+      "true_label": "rock"
+    },
+    {
+      "file": "paper_1.png",
+      "true_label": "paper"
+    },
+    {
+      "file": "paper_2.png",
+      "true_label": "paper"
+    },
+    {
+      "file": "scissors_1.png",
+      "true_label": "scissors"
+    },
+    {
+      "file": "scissors_2.png",
+      "true_label": "scissors"
+    }
+  ]
+}

@@ -1,0 +1,484 @@
+{
+  "task_name": "Task 3 \u2014 Tabular Classification (TabNet Transfer Learning)",
+  "model_name": "PyTorch TabNet (Self-Supervised Pretrainer + Fine-Tuned Classifier)",
+  "dataset_name": "UCI Adult Census Income (48,790 rows, 14 features)",
+  "class_names": [
+    "<=50K",
+    ">50K"
+  ],
+  "num_samples": 48790,
+  "num_train": 34153,
+  "num_val": 7318,
+  "num_test": 7319,
+  "num_cols": [
+    "age",
+    "fnlwgt",
+    "educational-num",
+    "capital-gain",
+    "capital-loss",
+    "hours-per-week"
+  ],
+  "cat_cols": [
+    "workclass",
+    "education",
+    "marital-status",
+    "occupation",
+    "relationship",
+    "race",
+    "gender",
+    "native-country"
+  ],
+  "feature_cols": [
+    "age",
+    "fnlwgt",
+    "educational-num",
+    "capital-gain",
+    "capital-loss",
+    "hours-per-week",
+    "workclass",
+    "education",
+    "marital-status",
+    "occupation",
+    "relationship",
+    "race",
+    "gender",
+    "native-country"
+  ],
+  "cat_options": {
+    "workclass": [
+      "Federal-gov",
+      "Local-gov",
+      "Never-worked",
+      "Private",
+      "Self-emp-inc",
+      "Self-emp-not-inc",
+      "State-gov",
+      "Unknown",
+      "Without-pay"
+    ],
+    "education": [
+      "10th",
+      "11th",
+      "12th",
+      "1st-4th",
+      "5th-6th",
+      "7th-8th",
+      "9th",
+      "Assoc-acdm",
+      "Assoc-voc",
+      "Bachelors",
+      "Doctorate",
+      "HS-grad",
+      "Masters",
+      "Preschool",
+      "Prof-school",
+      "Some-college",
+      "Unknown"
+    ],
+    "marital-status": [
+      "Divorced",
+      "Married-AF-spouse",
+      "Married-civ-spouse",
+      "Married-spouse-absent",
+      "Never-married",
+      "Separated",
+      "Unknown",
+      "Widowed"
+    ],
+    "occupation": [
+      "Adm-clerical",
+      "Armed-Forces",
+      "Craft-repair",
+      "Exec-managerial",
+      "Farming-fishing",
+      "Handlers-cleaners",
+      "Machine-op-inspct",
+      "Other-service",
+      "Priv-house-serv",
+      "Prof-specialty",
+      "Protective-serv",
+      "Sales",
+      "Tech-support",
+      "Transport-moving",
+      "Unknown"
+    ],
+    "relationship": [
+      "Husband",
+      "Not-in-family",
+      "Other-relative",
+      "Own-child",
+      "Unknown",
+      "Unmarried",
+      "Wife"
+    ],
+    "race": [
+      "Amer-Indian-Eskimo",
+      "Asian-Pac-Islander",
+      "Black",
+      "Other",
+      "Unknown",
+      "White"
+    ],
+    "gender": [
+      "Female",
+      "Male",
+      "Unknown"
+    ],
+    "native-country": [
+      "Cambodia",
+      "Canada",
+      "China",
+      "Columbia",
+      "Cuba",
+      "Dominican-Republic",
+      "Ecuador",
+      "El-Salvador",
+      "England",
+      "France",
+      "Germany",
+      "Greece",
+      "Guatemala",
+      "Haiti",
+      "Holand-Netherlands",
+      "Honduras",
+      "Hong",
+      "Hungary",
+      "India",
+      "Iran",
+      "Ireland",
+      "Italy",
+      "Jamaica",
+      "Japan",
+      "Laos",
+      "Mexico",
+      "Nicaragua",
+      "Outlying-US(Guam-USVI-etc)",
+      "Peru",
+      "Philippines",
+      "Poland",
+      "Portugal",
+      "Puerto-Rico",
+      "Scotland",
+      "South",
+      "Taiwan",
+      "Thailand",
+      "Trinadad&Tobago",
+      "United-States",
+      "Unknown",
+      "Vietnam",
+      "Yugoslavia"
+    ]
+  },
+  "num_stats": {
+    "age": {
+      "min": 17,
+      "max": 90,
+      "median": 37,
+      "mean": 38.65
+    },
+    "fnlwgt": {
+      "min": 12285,
+      "max": 1490400,
+      "median": 178138,
+      "mean": 189669.0
+    },
+    "educational-num": {
+      "min": 1,
+      "max": 16,
+      "median": 10,
+      "mean": 10.08
+    },
+    "capital-gain": {
+      "min": 0,
+      "max": 99999,
+      "median": 0,
+      "mean": 1080.22
+    },
+    "capital-loss": {
+      "min": 0,
+      "max": 4356,
+      "median": 0,
+      "mean": 87.6
+    },
+    "hours-per-week": {
+      "min": 1,
+      "max": 99,
+      "median": 40,
+      "mean": 40.43
+    }
+  },
+  "education_num_map": {
+    "10th": 6,
+    "11th": 7,
+    "12th": 8,
+    "1st-4th": 2,
+    "5th-6th": 3,
+    "7th-8th": 4,
+    "9th": 5,
+    "Assoc-acdm": 12,
+    "Assoc-voc": 11,
+    "Bachelors": 13,
+    "Doctorate": 16,
+    "HS-grad": 9,
+    "Masters": 14,
+    "Preschool": 1,
+    "Prof-school": 15,
+    "Some-college": 10
+  },
+  "accuracy": 0.8593,
+  "f1_macro": 0.7956,
+  "roc_auc": 0.9147,
+  "confusion_matrix": [
+    [
+      5187,
+      380
+    ],
+    [
+      650,
+      1102
+    ]
+  ],
+  "classification_report": {
+    "<=50K": {
+      "precision": 0.888641425389755,
+      "recall": 0.931740614334471,
+      "f1-score": 0.9096808137495616,
+      "support": 5567.0
+    },
+    ">50K": {
+      "precision": 0.7435897435897436,
+      "recall": 0.6289954337899544,
+      "f1-score": 0.6815089672232529,
+      "support": 1752.0
+    },
+    "accuracy": 0.8592703921300724,
+    "macro avg": {
+      "precision": 0.8161155844897493,
+      "recall": 0.7803680240622126,
+      "f1-score": 0.7955948904864072,
+      "support": 7319.0
+    },
+    "weighted avg": {
+      "precision": 0.8539193941677821,
+      "recall": 0.8592703921300724,
+      "f1-score": 0.855061729842731,
+      "support": 7319.0
+    }
+  },
+  "feature_importance": [
+    {
+      "feature": "relationship",
+      "importance": 0.4106
+    },
+    {
+      "feature": "educational-num",
+      "importance": 0.24768
+    },
+    {
+      "feature": "education",
+      "importance": 0.09502
+    },
+    {
+      "feature": "age",
+      "importance": 0.05554
+    },
+    {
+      "feature": "occupation",
+      "importance": 0.05319
+    },
+    {
+      "feature": "capital-gain",
+      "importance": 0.03932
+    },
+    {
+      "feature": "race",
+      "importance": 0.02851
+    },
+    {
+      "feature": "hours-per-week",
+      "importance": 0.02682
+    },
+    {
+      "feature": "marital-status",
+      "importance": 0.02375
+    },
+    {
+      "feature": "gender",
+      "importance": 0.00938
+    },
+    {
+      "feature": "capital-loss",
+      "importance": 0.00868
+    },
+    {
+      "feature": "workclass",
+      "importance": 0.00119
+    },
+    {
+      "feature": "native-country",
+      "importance": 0.00029
+    },
+    {
+      "feature": "fnlwgt",
+      "importance": 3e-05
+    }
+  ],
+  "history": {
+    "train_acc": [
+      0.8422,
+      0.8478,
+      0.8525,
+      0.8549,
+      0.8537,
+      0.8526,
+      0.8556,
+      0.8468,
+      0.8547,
+      0.8568,
+      0.8598,
+      0.8599,
+      0.8588,
+      0.8591,
+      0.8601,
+      0.8623,
+      0.8588,
+      0.8605,
+      0.8623,
+      0.8565,
+      0.862,
+      0.8602
+    ],
+    "val_acc": [
+      0.8405,
+      0.8439,
+      0.8483,
+      0.8506,
+      0.8478,
+      0.8491,
+      0.8498,
+      0.8439,
+      0.8516,
+      0.8512,
+      0.8542,
+      0.8591,
+      0.8568,
+      0.8545,
+      0.8576,
+      0.8575,
+      0.8583,
+      0.8549,
+      0.8567,
+      0.8549,
+      0.859,
+      0.8575
+    ],
+    "train_loss": [
+      0.3703,
+      0.332,
+      0.3161,
+      0.3163,
+      0.3167,
+      0.3168,
+      0.3113,
+      0.3204,
+      0.3091,
+      0.3074,
+      0.3039,
+      0.3027,
+      0.3048,
+      0.3036,
+      0.299,
+      0.2997,
+      0.301,
+      0.3004,
+      0.2967,
+      0.3057,
+      0.297,
+      0.3007
+    ],
+    "val_loss": [
+      0.3827,
+      0.3408,
+      0.3235,
+      0.3241,
+      0.3247,
+      0.3257,
+      0.3204,
+      0.3287,
+      0.3158,
+      0.3164,
+      0.312,
+      0.3114,
+      0.3138,
+      0.3123,
+      0.3079,
+      0.3096,
+      0.31,
+      0.3124,
+      0.3084,
+      0.3163,
+      0.3089,
+      0.3128
+    ],
+    "best_epoch": 11
+  },
+  "presets": {
+    "high_income": {
+      "label": "Profil >50K (Executive / Doctorate)",
+      "values": {
+        "age": 67,
+        "fnlwgt": 217892,
+        "educational-num": 16,
+        "capital-gain": 10605,
+        "capital-loss": 0,
+        "hours-per-week": 35,
+        "workclass": "Self-emp-not-inc",
+        "education": "Doctorate",
+        "marital-status": "Married-civ-spouse",
+        "occupation": "Prof-specialty",
+        "relationship": "Husband",
+        "race": "White",
+        "gender": "Male",
+        "native-country": "United-States"
+      }
+    },
+    "low_income": {
+      "label": "Profil <=50K (Entry-Level / Part-Time)",
+      "values": {
+        "age": 22,
+        "fnlwgt": 267412,
+        "educational-num": 1,
+        "capital-gain": 594,
+        "capital-loss": 0,
+        "hours-per-week": 20,
+        "workclass": "Private",
+        "education": "Preschool",
+        "marital-status": "Never-married",
+        "occupation": "Other-service",
+        "relationship": "Own-child",
+        "race": "Black",
+        "gender": "Female",
+        "native-country": "Jamaica"
+      }
+    },
+    "borderline": {
+      "label": "Profil Borderline (~50% Probabilitas)",
+      "values": {
+        "age": 51,
+        "fnlwgt": 238481,
+        "educational-num": 9,
+        "capital-gain": 0,
+        "capital-loss": 1902,
+        "hours-per-week": 42,
+        "workclass": "Private",
+        "education": "HS-grad",
+        "marital-status": "Married-civ-spouse",
+        "occupation": "Handlers-cleaners",
+        "relationship": "Husband",
+        "race": "White",
+        "gender": "Male",
+        "native-country": "United-States"
+      }
+    }
+  }
+}

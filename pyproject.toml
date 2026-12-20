@@ -1,0 +1,33 @@
+[project]
+name = "lab-assignment-modul6"
+version = "0.1.0"
+description = "Modul 6 Lab Assignment - Integrated Multi-Modal ML Studio (Streamlit Deployment)"
+authors = [
+    {name = "fariszakiahnaf", email = "zakimaya3@gmail.com"},
+]
+dependencies = [
+    "streamlit>=1.37.0",
+    "pandas>=2.0.0",
+    "numpy>=1.26.0",
+    "scikit-learn>=1.6.0",
+    "joblib>=1.4.0",
+    "matplotlib>=3.8.0",
+    "pillow>=10.0.0",
+    "torch>=2.0.0",
+    "torchvision>=0.15.0",
+    "transformers>=4.40.0",
+    "pytorch-tabnet>=4.1.0",
+]
+requires-python = ">=3.10"
+readme = "README.md"
+license = "MIT"
+
+
+[tool.pdm]
+distribution = false
+
+[tool.pdm.scripts]
+start = "python -m streamlit run streamlit_app/app.py"
+streamlit-app = "python -m streamlit run streamlit_app/app.py"
+train-modul5 = "python train_modul5_models.py"
+train-extra = "python train_extra_model.py"
