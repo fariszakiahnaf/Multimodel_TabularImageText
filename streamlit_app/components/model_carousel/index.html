@@ -548,7 +548,7 @@
     <header class="hero-block">
       <div class="eyebrow-pill">01 &bull; PILIH FITUR MODEL</div>
       <h1 class="hero-title">Pilih Fitur untuk Memulai</h1>
-      <p class="hero-sub">Putar dan klik kartu di tengah untuk meretakkan layar, lalu klik lagi untuk memecahkannya dan masuk ke fitur.</p>
+      <p class="hero-sub">Putar dan pilih salah satu kartu model di bawah ini untuk mencoba prediksi.</p>
     </header>
 
     <section class="carousel-arena" id="carouselArena" aria-label="Carousel Pemilihan Model">
@@ -1433,19 +1433,18 @@
       }
 
       // =====================================================================
-      // STRICT 7-STATE FINITE STATE MACHINE + NON-UNIFORM JAGGED VORONOI ENGINE
-      //   IDLE -> S1_CARD_CRACK_ONLY -> S2_DRAMATIC_PAUSE (1500ms) ->
-      //   S3_SLOW_SCREEN_CREEP (2850ms) -> S4_WAIT_USER_PICK_SHARD ->
-      //   S5_SINGLE_SHARD_BREAK_AND_WAIT (1000ms) -> S6_SLOW_CASCADE_SHATTER -> DONE
+      // SELF-CONTAINED 1-CLICK AUTOMATIC GLASS SHATTER ENGINE (NO 2ND CLICK!)
+      //   IDLE -> S1_CARD_CRACK (700ms, strict card clip, 0px leak) ->
+      //   S2_CARD_PAUSE (650ms) -> S3_FULL_CRACK_SPREAD (1500ms BFS Voronoi) ->
+      //   S4_HOLD_1S (EXACT 1000ms) -> S5_GLASS_SHATTER (2.6–2.95s solid glass!) -> DONE
       // =====================================================================
       const FSM = {
         IDLE: "IDLE",
-        S1_CARD_CRACK_ONLY: "S1_CARD_CRACK_ONLY",
-        S2_DRAMATIC_PAUSE: "S2_DRAMATIC_PAUSE",
-        S3_SLOW_SCREEN_CREEP: "S3_SLOW_SCREEN_CREEP",
-        S4_WAIT_USER_PICK_SHARD: "S4_WAIT_USER_PICK_SHARD",
-        S5_SINGLE_SHARD_BREAK_AND_WAIT: "S5_SINGLE_SHARD_BREAK_AND_WAIT",
-        S6_SLOW_CASCADE_SHATTER: "S6_SLOW_CASCADE_SHATTER",
+        S1_CARD_CRACK: "S1_CARD_CRACK",
+        S2_CARD_PAUSE: "S2_CARD_PAUSE",
+        S3_FULL_CRACK_SPREAD: "S3_FULL_CRACK_SPREAD",
+        S4_HOLD_1S: "S4_HOLD_1S",
+        S5_GLASS_SHATTER: "S5_GLASS_SHATTER",
         DONE: "DONE",
       };
 
@@ -1902,12 +1901,12 @@
           }
         });
 
-        // Slow dramatic staggered sequential creep over ~2850ms (2500-3200ms target! Each edge 280-420ms!)
-        const S3_TOTAL_MS = 2850;
+        // Smooth sequential BFS Voronoi creep across entire screen (~1500ms)
+        const S3_TOTAL_MS = 1500;
         const nOut = Math.max(1, s3OuterEdges.length);
         s3OuterEdges.forEach((e, idx) => {
           const frac = idx / nOut;
-          e.dur = Math.round(280 + seededRand(e.id * 43 + 7) * 140); // 280..420ms
+          e.dur = Math.round(220 + seededRand(e.id * 43 + 7) * 120); // 220..340ms
           e.startAt = Math.round(frac * (S3_TOTAL_MS - e.dur));
         });
 
@@ -2091,6 +2090,599 @@
         ctx.restore();
       }
 
+      // =====================================================================
+      // DESTINATION FEATURE WORKSPACE BACKDROP (Visible directly behind the
+      // transparent shattering glass canvas — matches Screen 02 editorial matte!)
+      // =====================================================================
+      function buildRevealBackdropHTML(model, theme, includeTopbar, isCompact) {
+        const rgb = hexToRgb(theme.border);
+        const softBorder = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.36)`;
+        const navHTML = includeTopbar
+          ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px clamp(16px,2.8vw,34px);border-bottom:1px solid rgba(255,255,255,0.07);">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span style="width:36px;height:36px;border-radius:12px;background:#171E2E;border:1px solid rgba(255,255,255,0.12);display:inline-flex;align-items:center;justify-content:center;color:#B4C4DC;">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                </span>
+                <div>
+                  <div style="font-weight:800;font-size:15px;letter-spacing:0.03em;color:#F3F5F8;line-height:1.15;">ML STUDIO</div>
+                  <div style="font-size:11.5px;color:#8693A8;">Modul 6 &bull; Web Model Deployment</div>
+                </div>
+              </div>
+              ${isCompact ? "" : `<div style="display:inline-flex;align-items:center;gap:4px;padding:4px 5px;border-radius:9999px;background:#141A26;border:1px solid rgba(255,255,255,0.10);">
+                <span style="padding:7px 18px;border-radius:9999px;font-size:13px;font-weight:600;color:#9AA6BA;">Pilih Fitur</span>
+                <span style="padding:7px 18px;border-radius:9999px;font-size:13px;font-weight:600;color:#9AA6BA;">Ringkasan Model</span>
+              </div>`}
+              <span style="display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:9999px;background:#141A26;border:1px solid rgba(255,255,255,0.11);font-size:12px;font-weight:600;color:#D2DBE8;">
+                <span style="width:8px;height:8px;border-radius:50%;background:#4AA88D;"></span>4 Model Aktif
+              </span>
+            </div>`
+          : "";
+
+        const modelListHTML = modelsData
+          .map((item) => {
+            const isAct = item.id === model.id;
+            const bg = isAct ? theme.bg : "#141A26";
+            const bd = isAct ? theme.border : "rgba(255,255,255,0.10)";
+            const col = isAct ? "#FFFFFF" : "#B8C4D8";
+            return `<div style="padding:10px 14px;border-radius:9999px;background:${bg};border:${isAct ? "1.6px" : "1px"} solid ${bd};color:${col};font-size:12.5px;font-weight:${isAct ? "700" : "600"};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${isAct ? "● " : ""}${escapeHtml(item.num)}. ${escapeHtml(item.short_name)}</div>`;
+          })
+          .join("");
+
+        const railHTML = isCompact
+          ? ""
+          : `<div style="display:flex;flex-direction:column;gap:8px;">
+              <div style="background:${theme.bgDeep};border:1px solid ${softBorder};border-radius:18px;padding:14px;">
+                <div style="font-size:10.5px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:${theme.tagColor};">${escapeHtml(model.tag)}</div>
+                <div style="font-family:'Fraunces',Georgia,serif;font-size:16px;font-weight:600;color:#F4F6FA;margin-top:3px;">${escapeHtml(model.short_name)}</div>
+              </div>
+              <div style="font-size:10.5px;font-weight:700;letter-spacing:0.1em;color:#79869C;text-transform:uppercase;margin-top:6px;">MENU FITUR</div>
+              <div style="padding:10px 14px;border-radius:9999px;background:${theme.cta};border:1.5px solid rgba(255,255,255,0.22);color:#FFFFFF;font-size:13px;font-weight:700;">● Coba Prediksi</div>
+              <div style="padding:10px 14px;border-radius:9999px;background:#141A26;border:1px solid rgba(255,255,255,0.10);color:#B8C4D8;font-size:13px;font-weight:600;">Uji Batch</div>
+              <div style="padding:10px 14px;border-radius:9999px;background:#141A26;border:1px solid rgba(255,255,255,0.10);color:#B8C4D8;font-size:13px;font-weight:600;">Evaluasi Model</div>
+              <div style="font-size:10.5px;font-weight:700;letter-spacing:0.1em;color:#79869C;text-transform:uppercase;margin-top:10px;">PINDAH MODEL</div>
+              ${modelListHTML}
+            </div>`;
+
+        return `
+          <div style="position:relative;width:100%;height:100%;background:#0C1018;color:#F2F4F8;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,sans-serif;overflow:hidden;">
+            <svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;" aria-hidden="true">
+              <circle cx="720" cy="470" r="310" fill="none" stroke="#FFFFFF" stroke-opacity="0.045" stroke-width="1"/>
+              <circle cx="720" cy="470" r="470" fill="none" stroke="#FFFFFF" stroke-opacity="0.038" stroke-width="1"/>
+              <circle cx="720" cy="470" r="640" fill="none" stroke="#FFFFFF" stroke-opacity="0.03" stroke-width="1"/>
+            </svg>
+            <div style="position:relative;z-index:2;max-width:1360px;margin:0 auto;height:100%;display:flex;flex-direction:column;">
+              ${navHTML}
+              <div style="padding:14px clamp(16px,2.8vw,34px);flex:1;display:flex;flex-direction:column;gap:14px;min-height:0;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                  <span style="display:inline-flex;align-items:center;gap:8px;padding:6px 15px;border-radius:9999px;background:#141A26;border:1px solid rgba(255,255,255,0.09);font-size:13px;color:#8F9BB0;">
+                    Pilih Fitur &rsaquo; <strong style="color:#F4F6FA;">${escapeHtml(model.title)}</strong>
+                  </span>
+                  <span style="padding:8px 18px;border-radius:9999px;background:#141A26;border:1px solid rgba(255,255,255,0.12);font-size:13px;font-weight:600;color:#DCE4F0;">
+                    &larr; Kembali ke Fitur
+                  </span>
+                </div>
+                <div style="display:grid;grid-template-columns:${isCompact ? "1fr" : "minmax(190px,23%) 1fr"};gap:22px;flex:1;min-height:0;">
+                  ${railHTML}
+                  <div style="display:flex;flex-direction:column;gap:14px;min-width:0;">
+                    <div style="background:#131823;border:1px solid rgba(255,255,255,0.10);border-radius:20px;padding:18px 22px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+                      <div style="flex:1;min-width:180px;">
+                        <div style="font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:${theme.tagColor};">${escapeHtml(model.tag)}</div>
+                        <div style="font-family:'Fraunces',Georgia,serif;font-size:clamp(21px,2.4vw,30px);font-weight:600;color:#F4F6FA;margin-top:3px;">${escapeHtml(model.title)}</div>
+                        <div style="font-size:13px;color:#A5B1C4;margin-top:5px;line-height:1.45;">${escapeHtml(model.hint || "")}</div>
+                      </div>
+                      <div style="display:flex;gap:10px;">
+                        <div style="padding:10px 16px;border-radius:16px;background:#0F141F;border:1px solid rgba(255,255,255,0.09);text-align:center;">
+                          <div style="font-size:10px;color:#8894A8;font-weight:700;letter-spacing:0.08em;">AKURASI</div>
+                          <div style="font-size:15px;font-weight:700;color:#F4F6FA;margin-top:2px;">${escapeHtml(model.acc)}</div>
+                        </div>
+                        <div style="padding:10px 16px;border-radius:16px;background:#0F141F;border:1px solid rgba(255,255,255,0.09);text-align:center;">
+                          <div style="font-size:10px;color:#8894A8;font-weight:700;letter-spacing:0.08em;">UJI</div>
+                          <div style="font-size:15px;font-weight:700;color:#F4F6FA;margin-top:2px;">${escapeHtml(model.input_mode)}</div>
+                        </div>
+                      </div>
+                    </div>
+                    <div style="background:#121824;border:1px solid ${softBorder};border-radius:18px;padding:15px 18px;">
+                      <div style="font-size:12px;font-weight:700;color:${theme.tagColor};margin-bottom:8px;">Panduan Singkat — Membuka Workspace Model...</div>
+                      <div style="display:grid;grid-template-columns:${isCompact ? "1fr" : "repeat(3,1fr)"};gap:10px;">
+                        <div style="height:44px;border-radius:12px;background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.06);"></div>
+                        ${isCompact ? "" : `<div style="height:44px;border-radius:12px;background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.06);"></div>
+                        <div style="height:44px;border-radius:12px;background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.06);"></div>`}
+                      </div>
+                    </div>
+                    <div style="display:grid;grid-template-columns:${isCompact ? "1fr" : "1.1fr 1fr"};gap:16px;flex:1;min-height:130px;">
+                      <div style="background:#131823;border:1px solid rgba(255,255,255,0.09);border-radius:20px;padding:18px;display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
+                        <div style="font-size:14px;font-weight:700;color:#DCE4F0;">1. Pengaturan Input Model</div>
+                        <div style="height:42px;border-radius:9999px;background:${theme.cta};opacity:0.9;"></div>
+                      </div>
+                      <div style="background:#131823;border:1px solid rgba(255,255,255,0.09);border-radius:20px;padding:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;">
+                        <div style="width:44px;height:44px;border-radius:50%;background:${theme.bg};border:1px solid ${theme.border};"></div>
+                        <div style="font-size:14px;font-weight:700;color:#DCE4F0;">2. Siap Menjalankan Prediksi</div>
+                        <div style="font-size:12px;color:#8693A8;">Interface fitur siap digunakan sesaat lagi.</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // =====================================================================
+      // SOLID PHYSICAL GLASS SHATTER SCHEDULER (Calibrated to 2.65–2.95s!)
+      //   - Zero fade-out (globalAlpha = 1.0 until shard exits below vh + 120)
+      //   - Cascading outward glass break + 110ms buckle + solid micro-splinters
+      // =====================================================================
+      function scheduleShatterWave(shards, impX, impY, vw, vh) {
+        const hScale = Math.max(0.65, Math.min(1.35, vh / 900));
+        const maxDist = Math.max(1, ...shards.map((s) => Math.hypot(s.cx - impX, s.cy - impY)));
+
+        const ordered = shards.slice().sort((a, b) => {
+          const da = Math.hypot(a.cx - impX, a.cy - impY) / maxDist + (seededRand(a.id * 37 + 5) - 0.5) * 0.24;
+          const db = Math.hypot(b.cx - impX, b.cy - impY) / maxDist + (seededRand(b.id * 37 + 5) - 0.5) * 0.24;
+          return da - db;
+        });
+
+        const n = ordered.length;
+        const MAX_RELEASE_S = 1.48;
+        const BUCKLE_S = 0.11;
+
+        ordered.forEach((sh, rank) => {
+          const frac = n > 1 ? rank / (n - 1) : 0;
+          const dx = sh.cx - impX;
+          const dy = sh.cy - impY;
+          const dist = Math.hypot(dx, dy) || 1;
+
+          let releaseAtS = rank < 2 ? rank * 0.035 : (0.09 + Math.pow(frac, 0.92) * (MAX_RELEASE_S - 0.09));
+
+          const vxBase = (dx / dist) * (95 + seededRand(sh.id * 17 + 3) * 145) + (seededRand(sh.id * 29 + 1) - 0.5) * 72;
+          const vy0 = (-58 - seededRand(sh.id * 41 + 7) * 96) * hScale;
+          const fallDist = Math.max(180, (vh + 120 + sh.maxRadius) - sh.cy);
+
+          let g = (740 + seededRand(sh.id * 53 + 11) * 260) * hScale;
+          const calcFallTime = (grav) => (-vy0 + Math.sqrt(vy0 * vy0 + 2 * grav * fallDist)) / grav;
+          let tFall = calcFallTime(g);
+
+          // Cap max exit time at ~2.92s so total shatter stays tightly inside 2.5–3.0s
+          if (releaseAtS + BUCKLE_S + tFall > 2.92) {
+            const availFall = Math.max(0.95, 2.88 - BUCKLE_S - releaseAtS);
+            const neededG = (2 * (fallDist - vy0 * availFall)) / (availFall * availFall);
+            if (neededG <= 1450 * hScale) {
+              g = Math.max(g, neededG);
+              tFall = calcFallTime(g);
+            } else {
+              g = 1380 * hScale;
+              tFall = calcFallTime(g);
+              releaseAtS = Math.max(0.08, 2.88 - BUCKLE_S - tFall);
+            }
+          }
+
+          // Guarantee final 3 shards hold the dramatic glass tumble right up to 2.66–2.84s!
+          if (rank >= n - 3) {
+            const targetExit = 2.66 + (rank - (n - 3)) * 0.085;
+            const desiredRelease = targetExit - BUCKLE_S - tFall;
+            if (desiredRelease > releaseAtS && desiredRelease <= 1.85) {
+              releaseAtS = desiredRelease;
+            } else if (desiredRelease < releaseAtS) {
+              const slowAvail = Math.max(0.95, targetExit - BUCKLE_S - releaseAtS);
+              const slowG = (2 * (fallDist - vy0 * slowAvail)) / (slowAvail * slowAvail);
+              g = Math.max(460 * hScale, Math.min(1380 * hScale, slowG));
+            }
+          }
+
+          sh.status = "intact";
+          sh.releaseAtMs = Math.round(releaseAtS * 1000);
+          sh.buckleMs = Math.round(BUCKLE_S * 1000);
+          sh.fallStartMs = sh.releaseAtMs + sh.buckleMs;
+          sh.dx = 0;
+          sh.dy = 0;
+          sh.rot = 0;
+          sh.tumble = 0;
+          sh.vx = vxBase;
+          sh.vy = vy0;
+          sh.gravity = g;
+          sh.vRot = sh.tiltDir * (0.65 + seededRand(sh.id * 61 + 2) * 1.35);
+          sh.vTumble = sh.tiltDir * (1.55 + seededRand(sh.id * 67 + 9) * 2.25);
+          sh.buckleDx = (dx / dist) * (5 + seededRand(sh.id * 71) * 7);
+          sh.buckleDy = (dy / dist) * (4 + seededRand(sh.id * 73) * 6) - 3.5;
+          sh.buckleRot = sh.tiltDir * (0.045 + seededRand(sh.id * 79) * 0.055);
+          sh.splintersSpawned = false;
+        });
+      }
+
+      function spawnGlassSplinters(splinters, sh, impX, impY, hScale) {
+        const verts = sh.vertices;
+        if (!verts || verts.length < 3) return;
+        const count = 2 + (sh.id % 2);
+        for (let k = 0; k < count; k++) {
+          const vi = Math.floor(seededRand(sh.id * 89 + k * 19) * verts.length);
+          const va = verts[vi];
+          const vb = verts[(vi + 1) % verts.length];
+          const t = 0.2 + seededRand(sh.id * 97 + k * 23) * 0.6;
+          const x = va[0] + (vb[0] - va[0]) * t;
+          const y = va[1] + (vb[1] - va[1]) * t;
+          const dx = x - impX;
+          const dy = y - impY;
+          const d = Math.hypot(dx, dy) || 1;
+          const sz = 4.5 + seededRand(sh.id * 101 + k * 31) * 6.5;
+          splinters.push({
+            x,
+            y,
+            vx: (dx / d) * (130 + seededRand(sh.id * 107 + k) * 180) + (seededRand(k * 43 + sh.id) - 0.5) * 90,
+            vy: (-95 - seededRand(sh.id * 113 + k * 17) * 145) * hScale,
+            g: (1250 + seededRand(sh.id * 127 + k * 7) * 420) * hScale,
+            rot: seededRand(sh.id * 131 + k) * Math.PI * 2,
+            vRot: (seededRand(sh.id * 137 + k) > 0.5 ? 1 : -1) * (4.2 + seededRand(sh.id * 139 + k) * 5.8),
+            sz,
+            bright: seededRand(sh.id * 149 + k) > 0.42,
+            alive: true,
+          });
+        }
+      }
+
+      // Draw 1 solid pre-baked glass shard (STRICTLY globalAlpha = 1.0 — ZERO fade-out!)
+      function drawSolidGlassShard(ctx, sh, dx, dy, rot, tumble, accentRgb, mode, flashAmt) {
+        if (!sh.offscreenCanvas) return;
+        const isMoving = mode === "falling" || mode === "buckling";
+        const tiltScaleX = mode === "falling" ? (0.80 + 0.20 * Math.abs(Math.cos(tumble))) : 1.0;
+
+        ctx.save();
+        ctx.globalAlpha = 1.0; // Strictly 100% solid — NEVER fade out!
+        ctx.translate(sh.cx + dx, sh.cy + dy);
+        ctx.rotate(rot);
+        if (tiltScaleX !== 1.0) ctx.scale(tiltScaleX, 1.0);
+
+        // Solid physical drop shadow when detaching / falling
+        if (isMoving) {
+          ctx.shadowColor = "rgba(0, 0, 0, 0.48)";
+          ctx.shadowBlur = mode === "falling" ? 18 : 10;
+          ctx.shadowOffsetX = mode === "falling" ? 5 : 2;
+          ctx.shadowOffsetY = mode === "falling" ? 12 : 5;
+        }
+
+        // Blit pre-baked landing-interface shard polygon
+        ctx.drawImage(
+          sh.offscreenCanvas,
+          0, 0, sh.offscreenCanvas.width, sh.offscreenCanvas.height,
+          sh.offsetX, sh.offsetY, sh.bboxW, sh.bboxH
+        );
+
+        // Reset shadow for crisp glass bevel & fracture edges
+        ctx.shadowColor = "transparent";
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 0;
+
+        ctx.beginPath();
+        for (let k = 0; k < sh.localVertices.length; k++) {
+          const [px, py] = sh.localVertices[k];
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+
+        // Subtle sweeping matte glass reflection as shard tumbles (zero neon!)
+        if (isMoving) {
+          const glintPhase = mode === "buckling" ? (0.14 + flashAmt * 0.16) : Math.max(0, Math.sin(tumble + sh.glintAngle) * 0.17);
+          if (glintPhase > 0.02) {
+            const gLen = Math.max(24, sh.maxRadius * 0.9);
+            const sheen = ctx.createLinearGradient(-gLen, -gLen * 0.6, gLen, gLen * 0.6);
+            sheen.addColorStop(0.0, "rgba(230, 236, 245, 0)");
+            sheen.addColorStop(0.46, `rgba(235, 242, 252, ${glintPhase.toFixed(3)})`);
+            sheen.addColorStop(0.54, `rgba(246, 250, 255, ${(glintPhase * 1.15).toFixed(3)})`);
+            sheen.addColorStop(1.0, "rgba(230, 236, 245, 0)");
+            ctx.fillStyle = sheen;
+            ctx.fill();
+          }
+        }
+
+        // Dark glass thickness crevice border
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = isMoving ? "rgba(5, 8, 15, 0.82)" : "rgba(5, 8, 15, 0.72)";
+        ctx.lineWidth = isMoving ? 3.1 : 2.3;
+        ctx.stroke();
+
+        // Crisp ivory / ice-slate beveled glass fracture rim (#E6ECF5 / #94A3B8)
+        ctx.strokeStyle = mode === "buckling"
+          ? "rgba(248, 251, 255, 0.98)"
+          : (isMoving ? "rgba(230, 238, 249, 0.94)" : "rgba(222, 232, 246, 0.88)");
+        ctx.lineWidth = mode === "buckling" ? 2.1 : 1.5;
+        ctx.stroke();
+
+        // Subtle card-theme matte accent edge on select shards
+        if (sh.id % 3 === 0) {
+          ctx.strokeStyle = `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, 0.32)`;
+          ctx.lineWidth = 0.95;
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      // Draw crisp solid glass micro-splinters (strictly globalAlpha = 1.0!)
+      function drawGlassSplinters(ctx, splinters, dt, vh) {
+        ctx.save();
+        ctx.globalAlpha = 1.0;
+        for (let i = 0; i < splinters.length; i++) {
+          const sp = splinters[i];
+          if (!sp.alive) continue;
+          sp.vy += sp.g * dt;
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          sp.rot += sp.vRot * dt;
+          if (sp.y - sp.sz > vh + 60) {
+            sp.alive = false;
+            continue;
+          }
+          ctx.save();
+          ctx.translate(sp.x, sp.y);
+          ctx.rotate(sp.rot);
+          ctx.beginPath();
+          ctx.moveTo(0, -sp.sz);
+          ctx.lineTo(sp.sz * 0.52, sp.sz * 0.42);
+          ctx.lineTo(-sp.sz * 0.44, sp.sz * 0.72);
+          ctx.closePath();
+          ctx.fillStyle = sp.bright ? "#DDE6F4" : "#253146";
+          ctx.fill();
+          ctx.strokeStyle = "#F0F5FC";
+          ctx.lineWidth = 0.85;
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      // =====================================================================
+      // UNIFIED 1-CLICK AUTOMATIC TRANSITION RUNNER (Works in BOTH Primary & Fallback!)
+      //   S1_CARD_CRACK (700ms, strict card clip)
+      //   -> S2_CARD_PAUSE (650ms)
+      //   -> S3_FULL_CRACK_SPREAD (1500ms BFS Voronoi)
+      //   -> S4_HOLD_1S (EXACT 1000ms — NO 2nd click!)
+      //   -> S5_GLASS_SHATTER (2.65–2.95s solid glass shatter, zero fade-out!)
+      //   -> DONE (clean zero-flash handoff to live Streamlit feature workspace!)
+      // =====================================================================
+      function runAutoGlassShatterEngine(cfg) {
+        const {
+          winRef,
+          docRef,
+          canvas,
+          revealEl,
+          landingSnapshot,
+          vw,
+          vh,
+          dpr,
+          cardBox,
+          impX,
+          impY,
+          theme,
+          reducedMotion,
+          onDone,
+        } = cfg;
+
+        const ctx = canvas.getContext("2d");
+        const accentRgb = hexToRgb(theme.border);
+        const seedSalt = Math.floor((Date.now() % 997) + 17);
+        const mesh = buildNonUniformVoronoiMesh(vw, vh, cardBox, impX, impY, seedSalt);
+        const shards = mesh.shards;
+        const splinters = [];
+        const hScale = Math.max(0.65, Math.min(1.35, vh / 900));
+
+        const S1_MS = reducedMotion ? 180 : 700;
+        const S2_MS = reducedMotion ? 220 : 650;
+        const S3_MS = reducedMotion ? 260 : mesh.s3TotalMs; // 1500ms
+        const S4_HOLD_MS = 1000; // EXACT 1-second automatic hold after full crack!
+        const REDUCED_DISSOLVE_MS = 420;
+
+        let state = FSM.S1_CARD_CRACK;
+        let stateStart = winRef.performance.now();
+        let lastFrameTime = stateStart;
+        let rafId = null;
+        let timers = [];
+        let destroyed = false;
+
+        function addTimer(fn, ms) {
+          const id = winRef.setTimeout(() => {
+            if (!destroyed) fn();
+          }, ms);
+          timers.push(id);
+          return id;
+        }
+
+        function stopAll() {
+          destroyed = true;
+          if (rafId !== null) {
+            try { winRef.cancelAnimationFrame(rafId); } catch (_e) {}
+            rafId = null;
+          }
+          timers.forEach((id) => {
+            try { winRef.clearTimeout(id); } catch (_e) {}
+          });
+          timers = [];
+        }
+
+        function beginS3() {
+          // 1. Bake strictly-clipped S1 card cracks onto landingSnapshot ONCE
+          try {
+            const snapCtx = landingSnapshot.getContext("2d");
+            drawS1CardCracksClipped(snapCtx, mesh, 9999, theme, dpr);
+          } catch (_e) {}
+
+          // 2. Pre-bake every Voronoi shard ONCE into its own compact offscreen <canvas>
+          prebakeShardCanvases(shards, landingSnapshot, vw, vh, dpr, docRef);
+
+          state = FSM.S3_FULL_CRACK_SPREAD;
+          stateStart = winRef.performance.now();
+        }
+
+        function beginS4Hold1s() {
+          state = FSM.S4_HOLD_1S;
+          stateStart = winRef.performance.now();
+
+          // Exact 1000ms automatic wait — NO second user click needed!
+          addTimer(() => {
+            beginS5GlassShatter();
+          }, S4_HOLD_MS);
+        }
+
+        function beginS5GlassShatter() {
+          state = FSM.S5_GLASS_SHATTER;
+          stateStart = winRef.performance.now();
+          lastFrameTime = stateStart;
+
+          // Expose the crisp dark matte destination feature workspace directly behind the transparent canvas!
+          if (revealEl) {
+            revealEl.style.display = "block";
+            revealEl.style.opacity = "1";
+          }
+
+          if (reducedMotion) {
+            canvas.style.transition = `opacity ${REDUCED_DISSOLVE_MS}ms ease`;
+            canvas.style.opacity = "0";
+            addTimer(() => {
+              state = FSM.DONE;
+              stopAll();
+              if (typeof onDone === "function") onDone();
+            }, REDUCED_DISSOLVE_MS + 20);
+            return;
+          }
+
+          scheduleShatterWave(shards, impX, impY, vw, vh);
+        }
+
+        function tick(now) {
+          if (destroyed) return;
+          const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+          lastFrameTime = now;
+
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, vw, vh);
+
+          if (state === FSM.S1_CARD_CRACK) {
+            const el = now - stateStart;
+            drawS1CardCracksClipped(ctx, mesh, reducedMotion ? 9999 : el, theme, dpr);
+            if (el >= S1_MS) {
+              state = FSM.S2_CARD_PAUSE;
+              stateStart = now;
+              addTimer(beginS3, S2_MS);
+            }
+          } else if (state === FSM.S2_CARD_PAUSE) {
+            drawS1CardCracksClipped(ctx, mesh, 9999, theme, dpr);
+          } else if (state === FSM.S3_FULL_CRACK_SPREAD) {
+            const el = now - stateStart;
+            drawS3OuterCreep(ctx, mesh, reducedMotion ? 9999 : el, theme, dpr);
+            if (el >= S3_MS) {
+              beginS4Hold1s();
+            }
+          } else if (state === FSM.S4_HOLD_1S) {
+            const el = now - stateStart;
+            // Subtle glass tension tremor during the final 160ms right before shattering!
+            let jx = 0, jy = 0;
+            if (!reducedMotion && el > S4_HOLD_MS - 160) {
+              const inten = (el - (S4_HOLD_MS - 160)) / 160;
+              jx = Math.sin(now * 0.085) * 1.4 * inten;
+              jy = Math.cos(now * 0.11) * 1.0 * inten;
+            }
+            ctx.save();
+            ctx.translate(jx, jy);
+            drawS3OuterCreep(ctx, mesh, 9999, theme, dpr);
+            ctx.restore();
+          } else if (state === FSM.S5_GLASS_SHATTER) {
+            if (reducedMotion) {
+              drawS3OuterCreep(ctx, mesh, 9999, theme, dpr);
+            } else {
+              const s5El = now - stateStart;
+              let aliveShards = 0;
+
+              // Pass 1: Draw all still-intact shards (frozen landing interface + fracture lines)
+              for (let i = 0; i < shards.length; i++) {
+                const sh = shards[i];
+                if (sh.status === "intact") {
+                  if (s5El >= sh.releaseAtMs) {
+                    sh.status = "buckling";
+                    if (!sh.splintersSpawned) {
+                      sh.splintersSpawned = true;
+                      spawnGlassSplinters(splinters, sh, impX, impY, hScale);
+                    }
+                  } else {
+                    aliveShards++;
+                    // Micro stress-rattle right before detaching
+                    const untilBreak = sh.releaseAtMs - s5El;
+                    let rx = 0, ry = 0;
+                    if (untilBreak < 95) {
+                      const f = 1 - untilBreak / 95;
+                      rx = Math.sin(now * 0.14 + sh.id) * 1.2 * f;
+                      ry = Math.cos(now * 0.17 + sh.id) * 1.0 * f;
+                    }
+                    drawSolidGlassShard(ctx, sh, rx, ry, 0, 0, accentRgb, "intact", 0);
+                  }
+                }
+              }
+
+              // Pass 2: Draw buckling shards (110ms glass crack-pop lift + ivory edge flash)
+              for (let i = 0; i < shards.length; i++) {
+                const sh = shards[i];
+                if (sh.status !== "buckling") continue;
+                const bEl = s5El - sh.releaseAtMs;
+                if (bEl >= sh.buckleMs) {
+                  sh.status = "falling";
+                  sh.dx = sh.buckleDx;
+                  sh.dy = sh.buckleDy;
+                  sh.rot = sh.buckleRot;
+                } else {
+                  aliveShards++;
+                  const bp = easeOutCubic(Math.max(0, Math.min(1, bEl / sh.buckleMs)));
+                  drawSolidGlassShard(
+                    ctx,
+                    sh,
+                    sh.buckleDx * bp,
+                    sh.buckleDy * bp,
+                    sh.buckleRot * bp,
+                    0,
+                    accentRgb,
+                    "buckling",
+                    1 - bp * 0.4
+                  );
+                }
+              }
+
+              // Pass 3: Draw falling solid glass shards (weighty gravity + rotation + ZERO fade-out!)
+              for (let i = 0; i < shards.length; i++) {
+                const sh = shards[i];
+                if (sh.status !== "falling") continue;
+                sh.vy += sh.gravity * dt;
+                sh.dx += sh.vx * dt;
+                sh.dy += sh.vy * dt;
+                sh.rot += sh.vRot * dt;
+                sh.tumble += sh.vTumble * dt;
+
+                if (sh.cy + sh.dy - sh.maxRadius > vh + 120) {
+                  sh.status = "gone";
+                  continue;
+                }
+                aliveShards++;
+                drawSolidGlassShard(ctx, sh, sh.dx, sh.dy, sh.rot, sh.tumble, accentRgb, "falling", 0);
+              }
+
+              // Pass 4: Solid glass micro-splinters
+              drawGlassSplinters(ctx, splinters, dt, vh);
+
+              // Complete ONLY when ALL Voronoi shards have fully exited below the viewport!
+              if (aliveShards === 0) {
+                state = FSM.DONE;
+                stopAll();
+                if (typeof onDone === "function") onDone();
+                return;
+              }
+            }
+          }
+
+          rafId = winRef.requestAnimationFrame(tick);
+        }
+
+        rafId = winRef.requestAnimationFrame(tick);
+        return { destroy: stopAll };
+      }
+
       function triggerCrackAndShatter(cardEl, model, theme, clickEvt) {
         if (isShattering) return;
         isShattering = true;
@@ -2100,20 +2692,16 @@
         const eventId = Date.now() + "_" + Math.random().toString(36).slice(2, 8);
 
         if (host) {
-          launchPrimaryFSMTransition(host, cardEl, model, theme, clickEvt, eventId, reducedMotion);
+          launchPrimaryAutoTransition(host, cardEl, model, theme, clickEvt, eventId, reducedMotion);
         } else {
-          launchFallbackFSMTransition(cardEl, model, theme, clickEvt, eventId, reducedMotion);
+          launchFallbackAutoTransition(cardEl, model, theme, clickEvt, eventId, reducedMotion);
         }
       }
 
       // =====================================================================
-      // PRIMARY MODE (Strict 7-State FSM):
-      //   S1_CARD_CRACK_ONLY (820ms, strict card clip, 0px leak!)
-      //   -> S2_DRAMATIC_PAUSE (EXACT setTimeout 1500ms!)
-      //   -> S3_SLOW_SCREEN_CREEP (2850ms slow sequential BFS creep; hands off seamlessly
-      //      to live crack_handoff component mounted on the newly rendered feature page!)
+      // PRIMARY MODE (Full 100vw × 100vh Parent Viewport — 100% Self-Contained!)
       // =====================================================================
-      function launchPrimaryFSMTransition(host, cardEl, model, theme, clickEvt, eventId, reducedMotion) {
+      function launchPrimaryAutoTransition(host, cardEl, model, theme, clickEvt, eventId, reducedMotion) {
         const { win: pWin, doc: pDoc, frame: frameEl } = host;
 
         try {
@@ -2139,35 +2727,23 @@
         const vh = pWin.innerHeight || pDoc.documentElement.clientHeight || 800;
         const impX = Math.max(cardBoxVP.left + 26, Math.min(cardBoxVP.left + cardBoxVP.width - 26, frameRect.left + rawCardX));
         const impY = Math.max(cardBoxVP.top + 26, Math.min(cardBoxVP.top + cardBoxVP.height - 26, frameRect.top + rawCardY));
-
         const dpr = Math.min(pWin.devicePixelRatio || 1, 2);
 
-        // Capture exact 1:1 visual snapshot of the current landing UI BEFORE any shake or rerun!
+        // Capture exact 1:1 visual snapshot of the live landing page BEFORE shake!
         const landingSnapshot = captureLandingViewportSnapshot(host, vw, vh, dpr);
 
         if (!reducedMotion) {
           cardEl.classList.add("card-shaking");
         }
 
-        if (!pDoc.getElementById("mlStudioCrackStyles")) {
+        if (!pDoc.getElementById("mlStudioAutoShatterStyles")) {
           const styleEl = pDoc.createElement("style");
-          styleEl.id = "mlStudioCrackStyles";
+          styleEl.id = "mlStudioAutoShatterStyles";
           styleEl.textContent = `
-            @keyframes mlPillBreathe {
-              0%, 100% { transform: translate(-50%, 0) scale(1); opacity: 0.92; }
-              50%      { transform: translate(-50%, -2px) scale(1.018); opacity: 1; }
-            }
-            @keyframes mlCursorRipple {
-              from { transform: translate(-50%, -50%) scale(0.2); opacity: 0.55; }
-              to   { transform: translate(-50%, -50%) scale(2.6); opacity: 0; }
-            }
-            @keyframes mlFeatureSettle {
-              from { transform: scale(0.988); opacity: 0.97; }
-              to   { transform: scale(1); opacity: 1; }
-            }
-            .ml-feature-settle {
-              animation: mlFeatureSettle 320ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-              transform-origin: center top !important;
+            @keyframes mlOverlayAutoDissolve {
+              0%   { opacity: 1; visibility: visible; }
+              55%  { opacity: 1; visibility: visible; }
+              100% { opacity: 0; visibility: hidden; }
             }
           `;
           pDoc.head.appendChild(styleEl);
@@ -2175,9 +2751,6 @@
 
         const overlay = pDoc.createElement("div");
         overlay.id = "mlStudioCrackOverlay";
-        overlay.setAttribute("role", "button");
-        overlay.setAttribute("tabindex", "0");
-        overlay.setAttribute("aria-label", "Klik bagian kaca mana saja untuk memecahkannya duluan");
         overlay.style.cssText = [
           "position:fixed",
           "inset:0",
@@ -2185,167 +2758,88 @@
           "height:100vh",
           "z-index:99999",
           "overflow:hidden",
-          "cursor:progress",
           "pointer-events:auto",
           "user-select:none",
-          "-webkit-tap-highlight-color:transparent",
-          "outline:none",
           "background:transparent",
         ].join(";");
 
+        // Layer 1 (behind canvas): Crisp matte destination feature workspace preview!
+        const revealLayer = pDoc.createElement("div");
+        revealLayer.id = "mlStudioRevealLayer";
+        revealLayer.style.cssText = [
+          "position:absolute",
+          "inset:0",
+          "width:100vw",
+          "height:100vh",
+          "z-index:1",
+          "display:none",
+          "opacity:1",
+          "pointer-events:none",
+        ].join(";");
+        revealLayer.innerHTML = buildRevealBackdropHTML(model, theme, true, vw < 760);
+        overlay.appendChild(revealLayer);
+
+        // Layer 2 (front): Transparent full-viewport glass crack & shatter canvas!
         const canvas = pDoc.createElement("canvas");
         canvas.id = "mlStudioCrackCanvas";
         canvas.width = Math.max(1, Math.round(vw * dpr));
         canvas.height = Math.max(1, Math.round(vh * dpr));
-        canvas.style.cssText = "position:absolute;inset:0;width:100vw;height:100vh;display:block;background:transparent;pointer-events:auto;";
+        canvas.style.cssText = "position:absolute;inset:0;width:100vw;height:100vh;z-index:2;display:block;background:transparent;pointer-events:none;";
         overlay.appendChild(canvas);
-
-        const promptPill = pDoc.createElement("div");
-        promptPill.id = "mlStudioCrackPill";
-        promptPill.style.cssText = [
-          "position:absolute",
-          "left:50%",
-          "bottom:clamp(28px, 5.8vh, 62px)",
-          "transform:translate(-50%, 8px)",
-          "display:inline-flex",
-          "flex-direction:column",
-          "align-items:center",
-          "gap:4px",
-          "padding:11px 22px",
-          "border-radius:9999px",
-          "background:rgba(12, 16, 24, 0.92)",
-          `border:1.5px solid ${theme.border}`,
-          "color:#F2F5FA",
-          "font-family:'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
-          "font-size:13.5px",
-          "font-weight:600",
-          "letter-spacing:0.01em",
-          "opacity:0",
-          "transition:opacity 240ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1)",
-          "pointer-events:none",
-          "text-align:center",
-          "max-width:calc(100vw - 32px)",
-        ].join(";");
-        promptPill.innerHTML =
-          `<span class="ml-pill-main" style="display:inline-flex;align-items:center;gap:9px;">` +
-          `<span style="width:8px;height:8px;border-radius:50%;background:${theme.border};flex-shrink:0;"></span>` +
-          `<span class="ml-pill-txt">Menyiapkan fitur ${escapeHtml(model.title)}...</span></span>` +
-          `<span class="ml-pill-sub" style="font-size:11px;font-weight:500;color:#9AA8BE;display:none;">atau tekan Enter / Spasi</span>`;
-        overlay.appendChild(promptPill);
 
         pDoc.body.appendChild(overlay);
 
-        const ctx = canvas.getContext("2d");
-        const seedSalt = Math.floor((Date.now() % 997) + 17);
-        const mesh = buildNonUniformVoronoiMesh(vw, vh, cardBoxVP, impX, impY, seedSalt);
+        let removeTimer = null;
 
-        let state = FSM.S1_CARD_CRACK_ONLY;
-        let rafId = null;
-        let handedOff = false;
-
-        const S1_DURATION_MS = reducedMotion ? 180 : 820;   // ~700-900ms strictly inside card!
-        const S2_PAUSE_MS = reducedMotion ? 260 : 1500;     // EXACT 1500ms pause!
-        const S3_DURATION_MS = reducedMotion ? 320 : mesh.s3TotalMs; // 2850ms slow BFS creep!
-        const s1StartTime = pWin.performance.now();
-        let s3StartTime = 0;
-
-        function stopLocalLoop() {
-          handedOff = true;
-          if (rafId !== null) {
-            try { pWin.cancelAnimationFrame(rafId); } catch (_e) {}
-            rafId = null;
+        function destroyOverlayNow() {
+          if (removeTimer !== null) {
+            try { pWin.clearTimeout(removeTimer); } catch (_e) {}
+            removeTimer = null;
           }
+          try { engine.destroy(); } catch (_e) {}
+          try { overlay.remove(); } catch (_e) {}
         }
 
-        function enterS2DramaticPause() {
-          if (handedOff) return;
-          state = FSM.S2_DRAMATIC_PAUSE;
-          // Draw final S1 card-only cracks strictly clipped inside the active card (0px leak!)
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          ctx.clearRect(0, 0, vw, vh);
-          drawS1CardCracksClipped(ctx, mesh, 9999, theme, dpr);
+        const engine = runAutoGlassShatterEngine({
+          winRef: pWin,
+          docRef: pDoc,
+          canvas,
+          revealEl: revealLayer,
+          landingSnapshot,
+          vw,
+          vh,
+          dpr,
+          cardBox: cardBoxVP,
+          impX,
+          impY,
+          theme,
+          reducedMotion,
+          onDone: () => {
+            // 1. Release pointer events IMMEDIATELY so the live feature workspace is NEVER blocked!
+            overlay.style.pointerEvents = "none";
+            canvas.style.display = "none";
 
-          // Explicit 1500ms dramatic pause before ANY crack leaves the active card!
-          pWin.setTimeout(() => {
-            if (!handedOff) enterS3SlowScreenCreep();
-          }, S2_PAUSE_MS);
-        }
+            // 2. Run pure parent-document CSS dissolve (100% immune to iframe unmount & CSP!)
+            //    Holds crisp reveal backdrop ~290ms while Streamlit swaps DOM, then dissolves cleanly to hidden.
+            overlay.style.animation = "mlOverlayAutoDissolve 560ms ease-out forwards";
 
-        function enterS3SlowScreenCreep() {
-          if (handedOff) return;
-          state = FSM.S3_SLOW_SCREEN_CREEP;
-          s3StartTime = pWin.performance.now();
+            // 3. Emit open_model so Streamlit switches immediately into the real live feature workspace!
+            emitOpenModel(model.id, eventId);
 
-          // 1. Bake strictly-clipped S1 card cracks onto landingSnapshot ONCE
-          try {
-            const snapCtx = landingSnapshot.getContext("2d");
-            drawS1CardCracksClipped(snapCtx, mesh, 9999, theme, dpr);
-          } catch (_e) {}
+            // 4. Best-effort DOM cleanup once CSS dissolve finishes (plus cleanupOrphanOverlay on return)
+            removeTimer = pWin.setTimeout(() => {
+              try { overlay.remove(); } catch (_e) {}
+            }, 620);
+          },
+        });
 
-          // 2. Pre-bake every Voronoi shard ONCE into its own compact offscreen <canvas> (60fps!)
-          prebakeShardCanvases(mesh.shards, landingSnapshot, vw, vh, dpr, pDoc);
-
-          // Save state & trigger Streamlit rerun silently behind the per-shard overlay!
-          pWin.__ML_STUDIO_CRACK_STATE__ = {
-            eventId: eventId,
-            modelId: model.id,
-            title: model.title,
-            theme: { bg: theme.bg, border: theme.border, cta: theme.cta },
-            vw: vw,
-            vh: vh,
-            dpr: dpr,
-            impX: impX,
-            impY: impY,
-            cardBox: cardBoxVP,
-            seedSalt: seedSalt,
-            reducedMotion: reducedMotion,
-            mesh: mesh,
-            snapshotCanvas: landingSnapshot,
-            s3StartTime: s3StartTime,
-            s3DurationMs: S3_DURATION_MS,
-            stopCarouselLoop: stopLocalLoop,
-          };
-
-          // Emit open_model NOW so Streamlit renders the live next interface silently during S3!
-          emitOpenModel(model.id, eventId);
-          rafId = pWin.requestAnimationFrame(loopS3);
-        }
-
-        function loopS1() {
-          if (handedOff || state !== FSM.S1_CARD_CRACK_ONLY) return;
-          const el = pWin.performance.now() - s1StartTime;
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          ctx.clearRect(0, 0, vw, vh);
-
-          // Strictly clipped inside active card silhouette (0 pixels allowed outside!)
-          drawS1CardCracksClipped(ctx, mesh, reducedMotion ? 9999 : el, theme, dpr);
-
-          if (el >= S1_DURATION_MS) {
-            enterS2DramaticPause();
-            return;
-          }
-          rafId = pWin.requestAnimationFrame(loopS1);
-        }
-
-        function loopS3() {
-          if (handedOff || state !== FSM.S3_SLOW_SCREEN_CREEP) return;
-          const s3El = pWin.performance.now() - s3StartTime;
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          ctx.clearRect(0, 0, vw, vh);
-          drawS3OuterCreep(ctx, mesh, reducedMotion ? 9999 : s3El, theme, dpr);
-
-          if (s3El < S3_DURATION_MS) {
-            rafId = pWin.requestAnimationFrame(loopS3);
-          }
-        }
-
-        rafId = pWin.requestAnimationFrame(loopS1);
+        pWin.__ML_STUDIO_CRACK_CONTROLLER__ = { destroy: destroyOverlayNow };
       }
 
       // =====================================================================
-      // FALLBACK MODE (Strict cross-origin sandbox — full 7-State FSM inside stage)
+      // FALLBACK MODE (Strict cross-origin sandbox — identical 1-click flow inside stage!)
       // =====================================================================
-      function launchFallbackFSMTransition(cardEl, model, theme, clickEvt, eventId, reducedMotion) {
+      function launchFallbackAutoTransition(cardEl, model, theme, clickEvt, eventId, reducedMotion) {
         const stageRect = stageShell.getBoundingClientRect();
         const cardRect = cardEl.getBoundingClientRect();
         const w = stageRect.width;
@@ -2356,233 +2850,71 @@
           width: cardRect.width,
           height: cardRect.height,
         };
-        const impX = clickEvt && clickEvt.clientX ? Math.max(cardBox.left + 20, Math.min(cardBox.left + cardBox.width - 20, clickEvt.clientX - stageRect.left)) : (cardBox.left + cardBox.width * 0.5);
-        const impY = clickEvt && clickEvt.clientY ? Math.max(cardBox.top + 20, Math.min(cardBox.top + cardBox.height - 20, clickEvt.clientY - stageRect.top)) : (cardBox.top + cardBox.height * 0.78);
-
+        const impX = clickEvt && clickEvt.clientX
+          ? Math.max(cardBox.left + 20, Math.min(cardBox.left + cardBox.width - 20, clickEvt.clientX - stageRect.left))
+          : (cardBox.left + cardBox.width * 0.5);
+        const impY = clickEvt && clickEvt.clientY
+          ? Math.max(cardBox.top + 20, Math.min(cardBox.top + cardBox.height - 20, clickEvt.clientY - stageRect.top))
+          : (cardBox.top + cardBox.height * 0.78);
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
         const stageSnap = captureLandingViewportSnapshot(null, w, h, dpr);
-        const accentRgb = hexToRgb(theme.border);
+
+        if (!reducedMotion) {
+          cardEl.classList.add("card-shaking");
+        }
+
+        const oldBackdrop = document.getElementById("mlFallbackRevealBackdrop");
+        if (oldBackdrop) oldBackdrop.remove();
+
+        const revealBackdrop = document.createElement("div");
+        revealBackdrop.id = "mlFallbackRevealBackdrop";
+        revealBackdrop.style.cssText = [
+          "position:absolute",
+          "inset:0",
+          "width:100%",
+          "height:100%",
+          "z-index:998",
+          "display:none",
+          "opacity:1",
+          "pointer-events:none",
+          "overflow:hidden",
+        ].join(";");
+        revealBackdrop.innerHTML = buildRevealBackdropHTML(model, theme, false, w < 720);
+        stageShell.appendChild(revealBackdrop);
 
         shatterCanvas.width = Math.max(1, Math.round(w * dpr));
         shatterCanvas.height = Math.max(1, Math.round(h * dpr));
         shatterCanvas.style.display = "block";
-        shatterCanvas.style.pointerEvents = "auto";
-        shatterCanvas.style.cursor = "progress";
-        const ctx = shatterCanvas.getContext("2d");
+        shatterCanvas.style.opacity = "1";
+        shatterCanvas.style.transition = "";
+        shatterCanvas.style.pointerEvents = "none";
 
-        if (!reducedMotion) cardEl.classList.add("card-shaking");
-
-        const mesh = buildNonUniformVoronoiMesh(w, h, cardBox, impX, impY, Math.floor((Date.now() % 997) + 17));
-        const shards = mesh.shards;
-
-        const pill = document.createElement("div");
-        pill.style.cssText = [
-          "position:absolute;left:50%;bottom:28px;transform:translateX(-50%);z-index:1001;",
-          "padding:10px 20px;border-radius:9999px;background:rgba(12,16,24,0.92);",
-          `border:1.4px solid ${theme.border};color:#F2F5FA;font-size:13px;font-weight:600;`,
-          "pointer-events:none;opacity:0;transition:opacity 220ms ease;",
-        ].join("");
-        pill.textContent = "Klik bagian kaca mana saja untuk memecahkannya duluan";
-        stageShell.appendChild(pill);
-
-        let state = FSM.S1_CARD_CRACK_ONLY;
-        let hoveredId = -1;
-        let stateStart = performance.now();
-        let cascadeTimers = [];
-
-        const S1_MS = reducedMotion ? 180 : 820;
-        const S2_MS = reducedMotion ? 260 : 1500;
-        const S3_MS = reducedMotion ? 320 : mesh.s3TotalMs;
-        let lastFrameTime = performance.now();
-
-        function findShard(px, py) {
-          for (let i = 0; i < shards.length; i++) {
-            if (shards[i].status === "intact" && pointInPolygon(px, py, shards[i].vertices)) return shards[i];
-          }
-          let best = null, bd = Infinity;
-          shards.forEach((s) => {
-            if (s.status !== "intact") return;
-            const d = Math.hypot(s.cx - px, s.cy - py);
-            if (d < bd) { bd = d; best = s; }
-          });
-          return best;
-        }
-
-        function dropShard(sh, refX, refY, isFirst) {
-          const dx = sh.cx - refX, dy = sh.cy - refY;
-          const d = Math.hypot(dx, dy) || 1;
-          sh.status = "falling";
-          sh.dx = 0;
-          sh.dy = 0;
-          sh.rot = 0;
-          sh.vx = isFirst ? (seededRand(sh.id * 17) - 0.5) * 140 : (dx / d) * 185;
-          sh.vy = isFirst ? -95 : (dy / d) * 80 - 45;
-          sh.gravity = 1150 + seededRand(sh.id * 23) * 320;
-          sh.vRot = sh.tiltDir * (0.65 + seededRand(sh.id * 31) * 1.1);
-        }
-
-        function startS5AndS6(px, py) {
-          if (state !== FSM.S4_WAIT_USER_PICK_SHARD) return;
-          const chosen = findShard(px, py);
-          if (!chosen) return;
-          state = FSM.S5_SINGLE_SHARD_BREAK_AND_WAIT;
-          hoveredId = -1;
-          pill.style.opacity = "0";
-          shatterCanvas.style.cursor = "default";
-
-          if (reducedMotion) {
-            state = FSM.DONE;
-            finishFallback();
-            return;
-          }
-
-          // S5: Break ONLY 1 chosen shard and hold EXACTLY 1000ms!
-          dropShard(chosen, chosen.cx, chosen.cy, true);
-          const tHold = setTimeout(() => {
-            state = FSM.S6_SLOW_CASCADE_SHATTER;
-            const rest = shards
-              .filter((s) => s.status === "intact")
-              .sort((a, b) => Math.hypot(a.cx - chosen.cx, a.cy - chosen.cy) - Math.hypot(b.cx - chosen.cx, b.cy - chosen.cy));
-            let cursor = 0, step = 0;
-            while (cursor < rest.length) {
-              const take = (step % 2 === 0) ? 1 : 2;
-              const batch = rest.slice(cursor, cursor + take);
-              cursor += take;
-              const delay = step * 130;
-              step++;
-              cascadeTimers.push(setTimeout(() => {
-                batch.forEach((s) => dropShard(s, chosen.cx, chosen.cy, false));
-              }, delay));
-            }
-          }, 1000);
-          cascadeTimers.push(tHold);
-        }
-
-        function finishFallback() {
-          cascadeTimers.forEach((t) => clearTimeout(t));
-          shatterCanvas.removeEventListener("mousemove", onMove, true);
-          shatterCanvas.removeEventListener("click", onClick, true);
-          window.removeEventListener("keydown", onKey);
-          pill.remove();
-          shatterCanvas.style.display = "none";
-          shatterCanvas.style.pointerEvents = "none";
-          emitOpenModel(model.id, eventId);
-        }
-
-        function onMove(evt) {
-          if (state !== FSM.S4_WAIT_USER_PICK_SHARD) return;
-          const r = shatterCanvas.getBoundingClientRect();
-          const s = findShard(evt.clientX - r.left, evt.clientY - r.top);
-          hoveredId = s ? s.id : -1;
-        }
-        function onClick(evt) {
-          if (state !== FSM.S4_WAIT_USER_PICK_SHARD) return;
-          const r = shatterCanvas.getBoundingClientRect();
-          startS5AndS6(evt.clientX - r.left, evt.clientY - r.top);
-        }
-        function onKey(evt) {
-          if (state === FSM.S4_WAIT_USER_PICK_SHARD && (evt.key === "Enter" || evt.key === " ")) {
-            evt.preventDefault();
-            startS5AndS6(w * 0.5, h * 0.5);
-          }
-        }
-        shatterCanvas.addEventListener("mousemove", onMove, true);
-        shatterCanvas.addEventListener("click", onClick, true);
-        window.addEventListener("keydown", onKey);
-
-        function drawFBShard(sh, dx, dy, rot, isFalling, isHovered) {
-          if (!sh.offscreenCanvas) return;
-          ctx.save();
-          ctx.globalAlpha = 1.0; // Strictly solid — ZERO fade-out!
-          ctx.translate(sh.cx + dx, sh.cy + dy);
-          ctx.rotate(rot);
-          if (isHovered) ctx.scale(1.016, 1.016);
-          if (isFalling) {
-            ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
-            ctx.shadowBlur = 16;
-            ctx.shadowOffsetX = 4;
-            ctx.shadowOffsetY = 10;
-          }
-          ctx.drawImage(
-            sh.offscreenCanvas,
-            0, 0, sh.offscreenCanvas.width, sh.offscreenCanvas.height,
-            sh.offsetX, sh.offsetY, sh.bboxW, sh.bboxH
-          );
-          ctx.shadowColor = "transparent";
-          ctx.shadowBlur = 0;
-          ctx.beginPath();
-          sh.localVertices.forEach(([px, py], k) => { if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); });
-          ctx.closePath();
-          ctx.strokeStyle = isHovered ? "rgba(248,250,255,0.96)" : "rgba(232,240,250,0.88)";
-          ctx.lineWidth = isHovered ? 2.2 : 1.5;
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        function tick(now) {
-          const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
-          lastFrameTime = now;
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          ctx.clearRect(0, 0, w, h);
-
-          if (state === FSM.S1_CARD_CRACK_ONLY) {
-            const el = now - stateStart;
-            drawS1CardCracksClipped(ctx, mesh, reducedMotion ? 9999 : el, theme, dpr);
-            if (el >= S1_MS) {
-              state = FSM.S2_DRAMATIC_PAUSE;
-              setTimeout(() => {
-                try {
-                  drawS1CardCracksClipped(stageSnap.getContext("2d"), mesh, 9999, theme, dpr);
-                } catch (_e) {}
-                prebakeShardCanvases(shards, stageSnap, w, h, dpr, document);
-                state = FSM.S3_SLOW_SCREEN_CREEP;
-                stateStart = performance.now();
-              }, S2_MS);
-            }
-          } else if (state === FSM.S2_DRAMATIC_PAUSE) {
-            drawS1CardCracksClipped(ctx, mesh, 9999, theme, dpr);
-          } else if (state === FSM.S3_SLOW_SCREEN_CREEP) {
-            const el = now - stateStart;
-            drawS3OuterCreep(ctx, mesh, reducedMotion ? 9999 : el, theme, dpr);
-            if (el >= S3_MS) {
-              state = FSM.S4_WAIT_USER_PICK_SHARD;
-              shatterCanvas.style.cursor = "pointer";
-              pill.style.opacity = "1";
-            }
-          } else if (state === FSM.S4_WAIT_USER_PICK_SHARD) {
-            shards.forEach((sh) => { if (sh.id !== hoveredId) drawFBShard(sh, 0, 0, 0, false, false); });
-            const hov = shards.find((s) => s.id === hoveredId);
-            if (hov) drawFBShard(hov, 0, -2.5, 0, false, true);
-          } else if (state === FSM.S5_SINGLE_SHARD_BREAK_AND_WAIT || state === FSM.S6_SLOW_CASCADE_SHATTER) {
-            let aliveCount = 0;
-            shards.forEach((sh) => {
-              if (sh.status === "intact") {
-                aliveCount++;
-                drawFBShard(sh, 0, 0, 0, false, false);
+        runAutoGlassShatterEngine({
+          winRef: window,
+          docRef: document,
+          canvas: shatterCanvas,
+          revealEl: revealBackdrop,
+          landingSnapshot: stageSnap,
+          vw: w,
+          vh: h,
+          dpr,
+          cardBox,
+          impX,
+          impY,
+          theme,
+          reducedMotion,
+          onDone: () => {
+            shatterCanvas.style.display = "none";
+            emitOpenModel(model.id, eventId);
+            setTimeout(() => {
+              if (revealBackdrop.isConnected) {
+                revealBackdrop.remove();
+                isShattering = false;
               }
-            });
-            shards.forEach((sh) => {
-              if (sh.status !== "falling") return;
-              sh.vy += sh.gravity * dt;
-              sh.dx += sh.vx * dt;
-              sh.dy += sh.vy * dt;
-              sh.rot += sh.vRot * dt;
-              if (sh.cy + sh.dy - sh.maxRadius > h + 120) {
-                sh.status = "gone";
-                return;
-              }
-              aliveCount++;
-              drawFBShard(sh, sh.dx, sh.dy, sh.rot, true, false);
-            });
-            if (state === FSM.S6_SLOW_CASCADE_SHATTER && aliveCount === 0) {
-              state = FSM.DONE;
-              finishFallback();
-              return;
-            }
-          }
-          requestAnimationFrame(tick);
-        }
-        requestAnimationFrame(tick);
+            }, 2200);
+          },
+        });
       }
 
       function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }

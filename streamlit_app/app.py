@@ -31,15 +31,10 @@ LAB_ROOT = APP_DIR.parent
 MODELS_ROOT = LAB_ROOT / "models_modul5"
 EXTRA_ROOT = LAB_ROOT / "models_extra"
 CAROUSEL_COMP_DIR = APP_DIR / "components" / "model_carousel"
-HANDOFF_COMP_DIR = APP_DIR / "components" / "crack_handoff"
 
 model_carousel = components.declare_component(
     "model_carousel",
     path=str(CAROUSEL_COMP_DIR),
-)
-crack_handoff = components.declare_component(
-    "crack_handoff",
-    path=str(HANDOFF_COMP_DIR),
 )
 
 st.set_page_config(
@@ -173,20 +168,6 @@ st.markdown(
         background: #0C1018 !important;
         display: block !important;
         width: 100% !important;
-    }
-    iframe[title*="crack_handoff"] {
-        border: none !important;
-        width: 1px !important;
-        height: 1px !important;
-        min-height: 1px !important;
-        position: fixed !important;
-        top: 0 !important;
-        left: 0 !important;
-        opacity: 0.01 !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        pointer-events: none !important;
-        z-index: -1 !important;
     }
 
     .stApp, .stApp p, .stApp label, .stApp li, .stApp span {
@@ -1385,39 +1366,15 @@ if "last_carousel_event_id" not in st.session_state:
     st.session_state.last_carousel_event_id = None
 
 
-def preload_model_silent(model_key: str) -> None:
-    """Warm up the selected model's @st.cache_resource weights behind the cracked overlay."""
-    try:
-        if model_key == "image":
-            load_image_model()
-        elif model_key == "text":
-            load_text_model()
-        elif model_key == "tabular":
-            load_tabular_model()
-        elif model_key == "extra":
-            load_extra_model()
-    except Exception:
-        pass
-
-
-def switch_feature_direct(model_key: str, from_crack: bool = False, event_id: str | None = None) -> None:
+def switch_feature_direct(model_key: str) -> None:
     st.session_state.active_model = model_key
     st.session_state.carousel_idx = MODEL_ORDER.index(model_key)
     st.session_state.feature_subtab = "try"
     st.session_state.app_view = "feature"
-    if from_crack and event_id:
-        st.session_state["crack_handoff"] = {
-            "stage": "cracked_ready",
-            "model_id": model_key,
-            "event_id": str(event_id),
-        }
-    else:
-        st.session_state.pop("crack_handoff", None)
     st.rerun()
 
 
 def go_home_carousel() -> None:
-    st.session_state.pop("crack_handoff", None)
     st.session_state.app_view = "carousel"
     st.rerun()
 
@@ -1482,7 +1439,6 @@ with nav_center_wrap:
                 use_container_width=True,
                 type="primary" if st.session_state.app_view == "summary" else "secondary",
             ):
-                st.session_state.pop("crack_handoff", None)
                 st.session_state.app_view = "summary"
                 st.rerun()
 with nav_right:
@@ -1530,7 +1486,7 @@ if st.session_state.app_view == "carousel":
             if comp_val.get("action") == "open_model":
                 chosen_id = comp_val.get("model_id")
                 if chosen_id in MODEL_CARDS:
-                    switch_feature_direct(chosen_id, from_crack=True, event_id=str(ev_id))
+                    switch_feature_direct(chosen_id)
 
 
 # =============================================================================
@@ -1623,11 +1579,6 @@ elif st.session_state.app_view == "feature":
     active_key = st.session_state.active_model
     card = MODEL_CARDS[active_key]
     subtab = st.session_state.feature_subtab
-
-    # Keep crack_handoff active across reruns while on this feature so the component iframe
-    # is NEVER unmounted during S3/S4/S5/S6! Once DONE, client marks eventId completed (0-cost no-op).
-    handoff = st.session_state.get("crack_handoff")
-    active_handoff = handoff if (handoff and handoff.get("model_id") == active_key) else None
 
     bc_left, bc_right = st.columns([3.7, 1.15], vertical_alignment="center")
     with bc_left:
@@ -2923,19 +2874,3 @@ elif st.session_state.app_view == "feature":
                     fig_imp.tight_layout()
                     st.pyplot(fig_imp, use_container_width=True)
                     plt.close(fig_imp)
-
-    # Mount zero-height live handoff controller FIRST so S3/S4/S5/S6 run smoothly at 60 FPS
-    # while the chosen model's @st.cache_resource weights warm up behind the cracked glass!
-    if active_handoff:
-        crack_handoff(
-            event_id=str(active_handoff["event_id"]),
-            model_id=active_key,
-            title=card["title"],
-            border=card["accent"],
-            bg=card["bg"],
-            key=f"crack_handoff_{active_handoff['event_id']}",
-            default=None,
-        )
-        if not active_handoff.get("preloaded"):
-            preload_model_silent(active_key)
-            active_handoff["preloaded"] = True
