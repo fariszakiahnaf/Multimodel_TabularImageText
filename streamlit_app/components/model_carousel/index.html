@@ -1433,8 +1433,8 @@
       }
 
       // =====================================================================
-      // TWO-STAGE FRACTURE MESH ENGINE (Card Crack -> Pause -> Full-Screen Spread)
-      // 18 Rays x 5 Rings = 90 Gap-Free Glass Shards across 100vw x 100vh!
+      // VORONOI IRREGULAR SHATTERED-PANE ENGINE (NOT Spiderweb!)
+      // Exact Half-Plane Polygon Clipping + BFS Sequential Branching Cracks
       // =====================================================================
       function getParentHost() {
         try {
@@ -1462,366 +1462,483 @@
         return x - Math.floor(x);
       }
 
-      function perimeterCornersBetween(pA, pB, w, h) {
-        const eps = 2.5;
-        function edgeIndex([x, y]) {
-          if (y <= eps) return 0;
-          if (x >= w - eps) return 1;
-          if (y >= h - eps) return 2;
-          return 3;
+      // Sutherland-Hodgman half-plane clip: keep points closer to site A than site B
+      function clipPolygonHalfPlane(poly, ax, ay, bx, by) {
+        if (!poly || poly.length < 3) return [];
+        const mx = (ax + bx) * 0.5;
+        const my = (ay + by) * 0.5;
+        const nx = ax - bx;
+        const ny = ay - by;
+        const out = [];
+        const n = poly.length;
+
+        for (let i = 0; i < n; i++) {
+          const cur = poly[i];
+          const prev = poly[(i + n - 1) % n];
+          const dc = (cur[0] - mx) * nx + (cur[1] - my) * ny;
+          const dp = (prev[0] - mx) * nx + (prev[1] - my) * ny;
+          const curIn = dc >= -1e-6;
+          const prevIn = dp >= -1e-6;
+
+          if (curIn !== prevIn) {
+            const denom = dp - dc;
+            const t = Math.abs(denom) > 1e-9 ? dp / denom : 0.5;
+            out.push([
+              prev[0] + (cur[0] - prev[0]) * t,
+              prev[1] + (cur[1] - prev[1]) * t,
+            ]);
+          }
+          if (curIn) out.push(cur);
         }
-        const corners = [[w, 0], [w, h], [0, h], [0, 0]];
-        const eA = edgeIndex(pA);
-        const eB = edgeIndex(pB);
-        if (eA === eB) return [];
-        const res = [];
-        let cur = eA;
-        let guard = 0;
-        while (cur !== eB && guard < 4) {
-          res.push(corners[cur]);
-          cur = (cur + 1) % 4;
-          guard++;
-        }
-        return res;
+        return out;
       }
 
-      function buildTwoStageFractureMesh(w, h, cardBox, impX, impY) {
-        const rayCount = 18;
-        const rays = [];
-        const clampX = (v) => Math.max(0, Math.min(w, v));
-        const clampY = (v) => Math.max(0, Math.min(h, v));
+      function polygonMetrics(poly) {
+        let area2 = 0, cx = 0, cy = 0;
+        const n = poly.length;
+        for (let i = 0; i < n; i++) {
+          const [x0, y0] = poly[i];
+          const [x1, y1] = poly[(i + 1) % n];
+          const cross = x0 * y1 - x1 * y0;
+          area2 += cross;
+          cx += (x0 + x1) * cross;
+          cy += (y0 + y1) * cross;
+        }
+        const area = Math.abs(area2) * 0.5;
+        if (Math.abs(area2) < 1e-4) {
+          let sx = 0, sy = 0;
+          poly.forEach(([x, y]) => { sx += x; sy += y; });
+          return { area: 0, cx: sx / Math.max(1, n), cy: sy / Math.max(1, n) };
+        }
+        return { area, cx: cx / (3 * area2), cy: cy / (3 * area2) };
+      }
 
+      function pointInPolygon(x, y, poly) {
+        let inside = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+          const xi = poly[i][0], yi = poly[i][1];
+          const xj = poly[j][0], yj = poly[j][1];
+          const intersect = ((yi > y) !== (yj > y)) &&
+            (x < ((xj - xi) * (y - yi)) / ((yj - yi) || 1e-9) + xi);
+          if (intersect) inside = !inside;
+        }
+        return inside;
+      }
+
+      function buildVoronoiGlassMesh(w, h, cardBox, impX, impY, seedSalt) {
+        const salt = seedSalt || 17;
         const cL = Math.max(4, cardBox.left);
         const cR = Math.min(w - 4, cardBox.left + cardBox.width);
         const cT = Math.max(4, cardBox.top);
         const cB = Math.min(h - 4, cardBox.top + cardBox.height);
+        const cW = Math.max(60, cR - cL);
+        const cH = Math.max(80, cB - cT);
 
-        for (let i = 0; i < rayCount; i++) {
-          const baseA = (Math.PI * 2 * i) / rayCount - Math.PI / 2;
-          const jitter = (seededRand(i * 11 + 3) - 0.5) * 0.14;
-          const ang = baseA + jitter;
-          const dx = Math.cos(ang);
-          const dy = Math.sin(ang);
+        const sites = [];
 
-          // Ray distance to viewport perimeter
-          let tEdge = 1e6;
-          if (dx > 1e-5) tEdge = Math.min(tEdge, (w - impX) / dx);
-          if (dx < -1e-5) tEdge = Math.min(tEdge, (0 - impX) / dx);
-          if (dy > 1e-5) tEdge = Math.min(tEdge, (h - impY) / dy);
-          if (dy < -1e-5) tEdge = Math.min(tEdge, (0 - impY) / dy);
-
-          // Ray distance to clicked card border
-          let tCard = 1e6;
-          if (dx > 1e-5) tCard = Math.min(tCard, (cR - impX) / dx);
-          if (dx < -1e-5) tCard = Math.min(tCard, (cL - impX) / dx);
-          if (dy > 1e-5) tCard = Math.min(tCard, (cB - impY) / dy);
-          if (dy < -1e-5) tCard = Math.min(tCard, (cT - impY) / dy);
-          tCard = Math.max(28, Math.min(tCard, tEdge * 0.82));
-
-          const perpX = -dy;
-          const perpY = dx;
-          const rem = Math.max(18, tEdge - tCard);
-
-          const p0 = [impX, impY];
-          const j1 = (seededRand(i * 7 + 2) - 0.5) * 14;
-          const p1 = [
-            clampX(impX + dx * (tCard * (0.44 + seededRand(i * 17) * 0.10)) + perpX * j1),
-            clampY(impY + dy * (tCard * (0.44 + seededRand(i * 17) * 0.10)) + perpY * j1),
-          ];
-          const p2 = [clampX(impX + dx * tCard), clampY(impY + dy * tCard)];
-
-          const j3 = (seededRand(i * 13 + 4) - 0.5) * 32;
-          const j4 = (seededRand(i * 19 + 8) - 0.5) * 42;
-          const t3 = tCard + rem * (0.34 + seededRand(i * 23) * 0.08);
-          const t4 = tCard + rem * (0.70 + seededRand(i * 31) * 0.08);
-          const p3 = [clampX(impX + dx * t3 + perpX * j3), clampY(impY + dy * t3 + perpY * j3)];
-          const p4 = [clampX(impX + dx * t4 + perpX * j4), clampY(impY + dy * t4 + perpY * j4)];
-          const p5 = [clampX(impX + dx * tEdge), clampY(impY + dy * tEdge)];
-
-          const spurInAng = ang + (i % 2 === 0 ? 1 : -1) * 0.42;
-          const spurInLen = Math.min(tCard * 0.28, 34);
-          const spurIn = [
-            clampX(p1[0] + Math.cos(spurInAng) * spurInLen),
-            clampY(p1[1] + Math.sin(spurInAng) * spurInLen),
-          ];
-
-          const spurOutAng = ang + (i % 2 === 0 ? -1 : 1) * (0.36 + seededRand(i * 41) * 0.24);
-          const spurOutLen = Math.min(rem * 0.28, 130);
-          const spurOut = [
-            clampX(p3[0] + Math.cos(spurOutAng) * spurOutLen),
-            clampY(p3[1] + Math.sin(spurOutAng) * spurOutLen),
-          ];
-
-          rays.push({
-            ang, dx, dy, tCard, tEdge,
-            p0, p1, p2, p3, p4, p5,
-            cardPts: [p0, p1, p2],
-            outerPts: [p2, p3, p4, p5],
-            spurIn, spurOut,
+        // 1. Place 6 irregular asymmetric seeds strictly inside the clicked card
+        const cardRel = [
+          [0.27, 0.19], [0.74, 0.24],
+          [0.24, 0.52], [0.76, 0.56],
+          [0.31, 0.84], [0.72, 0.81],
+        ];
+        cardRel.forEach(([rx, ry], idx) => {
+          const jx = (seededRand(salt * 31 + idx * 13 + 1) - 0.5) * 0.18;
+          const jy = (seededRand(salt * 37 + idx * 17 + 2) - 0.5) * 0.16;
+          sites.push({
+            x: Math.max(cL + 16, Math.min(cR - 16, cL + cW * (rx + jx))),
+            y: Math.max(cT + 16, Math.min(cB - 16, cT + cH * (ry + jy))),
+            isCard: true,
           });
+        });
+
+        // 2. Place asymmetric irregular shattered-pane seeds across the surrounding viewport
+        //    (varied medium & large slanted 4/5/6-sided slabs — zero symmetrical grid!)
+        const cols = w < 640 ? 4 : (w < 1024 ? 6 : 7);
+        const rows = h < 640 ? 4 : 5;
+        const cellW = w / cols;
+        const cellH = h / rows;
+
+        let kSeed = 100;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            kSeed++;
+            // Stagger alternate rows + strong asymmetric jitter for natural non-square broken panes
+            const rowShear = (r % 2 === 1) ? 0.22 : -0.14;
+            const jx = (seededRand(salt * 19 + kSeed * 23) - 0.5) * 0.72;
+            const jy = (seededRand(salt * 29 + kSeed * 41) - 0.5) * 0.72;
+            const sx = Math.max(24, Math.min(w - 24, (c + 0.5 + rowShear + jx) * cellW));
+            const sy = Math.max(24, Math.min(h - 24, (r + 0.5 + jy) * cellH));
+
+            // Keep outer sites outside the card zone so Voronoi edges hug the card cleanly
+            const padX = 22;
+            const padY = 22;
+            if (sx > cL - padX && sx < cR + padX && sy > cT - padY && sy < cB + padY) {
+              continue;
+            }
+            // Enforce minimum spacing so no ultra-tiny slivers appear
+            let tooClose = false;
+            for (let s = 0; s < sites.length; s++) {
+              if (Math.hypot(sites[s].x - sx, sites[s].y - sy) < Math.min(cellW, cellH) * 0.42) {
+                tooClose = true;
+                break;
+              }
+            }
+            if (!tooClose) sites.push({ x: sx, y: sy, isCard: false });
+          }
         }
 
+        // 3. Exact Half-Plane Clipped Voronoi Cells covering 100% of [0, w] x [0, h]
+        const baseRect = [[0, 0], [w, 0], [w, h], [0, h]];
         const shards = [];
         let sid = 0;
-        function pushPoly(poly, ringIdx) {
-          let cx = 0, cy = 0;
-          poly.forEach(([x, y]) => { cx += x; cy += y; });
-          cx /= poly.length;
-          cy /= poly.length;
+
+        for (let i = 0; i < sites.length; i++) {
+          let poly = baseRect;
+          const si = sites[i];
+          for (let j = 0; j < sites.length; j++) {
+            if (i === j) continue;
+            poly = clipPolygonHalfPlane(poly, si.x, si.y, sites[j].x, sites[j].y);
+            if (poly.length < 3) break;
+          }
+          if (poly.length < 3) continue;
+          const { area, cx, cy } = polygonMetrics(poly);
+          if (area < 80) continue;
+
           shards.push({
             id: sid++,
-            ringIdx,
             poly,
             cx,
             cy,
+            area,
+            isCard: si.isCard,
             localPoly: poly.map(([x, y]) => [x - cx, y - cy]),
             glintAngle: (seededRand(sid * 53 + 9) - 0.5) * Math.PI,
             edgeTint: seededRand(sid * 29 + 3),
+            tiltDir: sid % 2 === 0 ? 1 : -1,
             wave: 0,
             releaseAt: 0,
             vx: 0,
             vy: 0,
-            gravity: 640,
+            gravity: 700,
             vRot: 0,
+            vTilt: 0,
           });
         }
 
-        for (let i = 0; i < rayCount; i++) {
-          const rA = rays[i];
-          const rB = rays[(i + 1) % rayCount];
-          pushPoly([rA.p0, rA.p1, rB.p1], 0);
-          pushPoly([rA.p1, rA.p2, rB.p2, rB.p1], 1);
-          pushPoly([rA.p2, rA.p3, rB.p3, rB.p2], 2);
-          pushPoly([rA.p3, rA.p4, rB.p4, rB.p3], 3);
-          const corners = perimeterCornersBetween(rA.p5, rB.p5, w, h);
-          pushPoly([rA.p4, rA.p5, ...corners, rB.p5, rB.p4], 4);
-        }
+        // 4. Extract Deduplicated Interior Voronoi Fracture Edges & Vertex Graph
+        const vKey = (pt) => `${Math.round(pt[0] * 2)},${Math.round(pt[1] * 2)}`;
+        const isBorderEdge = (a, b) => {
+          const eps = 2.0;
+          return (
+            (a[0] <= eps && b[0] <= eps) ||
+            (a[0] >= w - eps && b[0] >= w - eps) ||
+            (a[1] <= eps && b[1] <= eps) ||
+            (a[1] >= h - eps && b[1] >= h - eps)
+          );
+        };
 
-        return { rays, shards, impX, impY, cardBox };
-      }
+        const edgeMap = new Map();
+        shards.forEach((sh) => {
+          const pts = sh.poly;
+          for (let i = 0; i < pts.length; i++) {
+            const a = pts[i];
+            const b = pts[(i + 1) % pts.length];
+            if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 2.5) continue;
+            if (isBorderEdge(a, b)) continue;
+            const ka = vKey(a);
+            const kb = vKey(b);
+            const pairKey = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+            if (!edgeMap.has(pairKey)) {
+              const mx = (a[0] + b[0]) * 0.5;
+              const my = (a[1] + b[1]) * 0.5;
+              const inCard =
+                mx >= cL - 10 && mx <= cR + 10 &&
+                my >= cT - 10 && my <= cB + 10;
+              edgeMap.set(pairKey, {
+                id: edgeMap.size,
+                a,
+                b,
+                ka,
+                kb,
+                mx,
+                my,
+                len: Math.hypot(b[0] - a[0], b[1] - a[1]),
+                isCardEdge: inCard,
+                from: a,
+                to: b,
+                startAt: 0,
+                dur: 120,
+              });
+            }
+          }
+        });
 
-      function traceSegmentedRay(ctx, pts, p) {
-        if (p <= 0 || pts.length < 2) return;
-        const segLens = [];
-        let total = 0;
-        for (let i = 0; i < pts.length - 1; i++) {
-          const L = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
-          segLens.push(L);
-          total += L;
-        }
-        let remain = total * Math.min(1, p);
-        ctx.beginPath();
-        ctx.moveTo(pts[0][0], pts[0][1]);
-        for (let i = 0; i < segLens.length; i++) {
-          const L = segLens[i];
-          if (remain >= L) {
-            ctx.lineTo(pts[i + 1][0], pts[i + 1][1]);
-            remain -= L;
+        const allEdges = Array.from(edgeMap.values());
+        const cardEdges = allEdges.filter((e) => e.isCardEdge);
+        const outerEdges = allEdges.filter((e) => !e.isCardEdge);
+
+        // 5A. Tahap 1 Sequential Ordering for Card Cracks (growing outward from Click 1)
+        cardEdges.forEach((e) => {
+          const da = Math.hypot(e.a[0] - impX, e.a[1] - impY);
+          const db = Math.hypot(e.b[0] - impX, e.b[1] - impY);
+          if (da <= db) {
+            e.from = e.a;
+            e.to = e.b;
+            e._dist = da;
           } else {
-            const f = L > 0 ? remain / L : 0;
-            ctx.lineTo(
-              pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f,
-              pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f
-            );
-            break;
+            e.from = e.b;
+            e.to = e.a;
+            e._dist = db;
+          }
+        });
+        cardEdges.sort((u, v) => u._dist - v._dist);
+        const cardCount = Math.max(1, cardEdges.length);
+        cardEdges.forEach((e, idx) => {
+          e.startAt = (idx / cardCount) * 260;
+          e.dur = 115;
+        });
+
+        // 5B. Tahap 2 Sequential BFS Branching Order for Outer Cracks (one segment at a time!)
+        const adj = new Map();
+        function addAdj(k, edge) {
+          if (!adj.has(k)) adj.set(k, []);
+          adj.get(k).push(edge);
+        }
+        outerEdges.forEach((e) => {
+          addAdj(e.ka, e);
+          addAdj(e.kb, e);
+        });
+
+        const cardVertices = new Set();
+        cardEdges.forEach((e) => {
+          cardVertices.add(e.ka);
+          cardVertices.add(e.kb);
+        });
+
+        const visitedEdge = new Set();
+        const visitedVert = new Set();
+        const orderedOuter = [];
+        const queue = [];
+
+        cardVertices.forEach((vk) => {
+          if (adj.has(vk)) {
+            visitedVert.add(vk);
+            queue.push({ vk, depth: 0 });
+          }
+        });
+
+        // Fallback seed in case viewport is unusually narrow
+        if (queue.length === 0 && outerEdges.length > 0) {
+          let bestE = outerEdges[0];
+          let bestD = Infinity;
+          outerEdges.forEach((e) => {
+            const d = Math.hypot(e.mx - impX, e.my - impY);
+            if (d < bestD) { bestD = d; bestE = e; }
+          });
+          visitedVert.add(bestE.ka);
+          queue.push({ vk: bestE.ka, depth: 0 });
+        }
+
+        let qHead = 0;
+        while (qHead < queue.length) {
+          const { vk, depth } = queue[qHead++];
+          const inc = (adj.get(vk) || []).slice();
+          // Deterministic branch order so cracks visibly snake around cleanly
+          inc.sort((u, v) => seededRand(u.id * 17 + depth) - seededRand(v.id * 17 + depth));
+          for (let i = 0; i < inc.length; i++) {
+            const e = inc[i];
+            if (visitedEdge.has(e.id)) continue;
+            visitedEdge.add(e.id);
+            const nextVk = e.ka === vk ? e.kb : e.ka;
+            e.from = e.ka === vk ? e.a : e.b;
+            e.to = e.ka === vk ? e.b : e.a;
+            e._depth = depth;
+            orderedOuter.push(e);
+            if (!visitedVert.has(nextVk)) {
+              visitedVert.add(nextVk);
+              queue.push({ vk: nextVk, depth: depth + 1 });
+            }
           }
         }
+
+        // Catch any remaining disconnected edge by distance from card center
+        const cardCX = (cL + cR) * 0.5;
+        const cardCY = (cT + cB) * 0.5;
+        outerEdges.forEach((e) => {
+          if (!visitedEdge.has(e.id)) {
+            const da = Math.hypot(e.a[0] - cardCX, e.a[1] - cardCY);
+            const db = Math.hypot(e.b[0] - cardCX, e.b[1] - cardCY);
+            e.from = da <= db ? e.a : e.b;
+            e.to = da <= db ? e.b : e.a;
+            e._depth = 99;
+            orderedOuter.push(e);
+          }
+        });
+
+        // Schedule sequential one-by-one crack propagation over ~1150ms (900-1300ms target!)
+        const outerCount = Math.max(1, orderedOuter.length);
+        orderedOuter.forEach((e, idx) => {
+          const frac = idx / outerCount;
+          e.startAt = frac * 1010;
+          e.dur = 140;
+        });
+
+        return {
+          shards,
+          cardEdges,
+          outerEdges: orderedOuter,
+          allEdges,
+          impX,
+          impY,
+          cardBox: { left: cL, top: cT, width: cW, height: cH },
+        };
       }
 
-      // Draw Glass Cracks in Two Distinct Stages: cardP in [0..1] (Card Only), outerP in [0..1] (Full Interface!)
-      function drawTwoStageGlassCracks(ctx, mesh, cardP, outerP, theme, pausePulse) {
-        const { rays, impX, impY } = mesh;
-        const accentRgb = hexToRgb(theme.border);
-        const accentStroke = `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, 0.44)`;
+      // Draw a single Voronoi glass crack segment growing from edge.from -> edge.to with progress p in [0..1]
+      // Aligns sub-pixel 1:1 with Voronoi polygon shard boundaries in Tahap 4 & 5 (zero jump at handoff!)
+      function drawCrackSegment(ctx, edge, p, theme, accentRgb) {
+        if (p <= 0) return;
+        const clamped = Math.min(1, p);
+        const fx = edge.from[0], fy = edge.from[1];
+        const tx = fx + (edge.to[0] - fx) * clamped;
+        const ty = fy + (edge.to[1] - fy) * clamped;
 
+        function tracePath(ox, oy) {
+          ctx.beginPath();
+          ctx.moveTo(fx + ox, fy + oy);
+          ctx.lineTo(tx + ox, ty + oy);
+        }
+
+        // 1. Dark glass fracture depth shadow
+        tracePath(-1.0, 1.3);
+        ctx.strokeStyle = "rgba(4, 7, 13, 0.78)";
+        ctx.lineWidth = edge.isCardEdge ? 3.1 : 2.6;
+        ctx.stroke();
+
+        // 2. Pale slate-blue glass refraction edge (#94A3B8)
+        tracePath(1.1, 0.7);
+        ctx.strokeStyle = "rgba(186, 202, 222, 0.76)";
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        // 3. Sharp ivory glass fissure core (#E6ECF5)
+        tracePath(0, 0);
+        ctx.strokeStyle = "rgba(238, 244, 252, 0.95)";
+        ctx.lineWidth = edge.isCardEdge ? 1.95 : 1.55;
+        ctx.stroke();
+
+        // 4. Delicate model-theme accent hairline on select inner cracks (matte, zero neon!)
+        if (edge.id % 4 === 0) {
+          tracePath(0, 0);
+          ctx.strokeStyle = `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, 0.36)`;
+          ctx.lineWidth = 1.0;
+          ctx.stroke();
+        }
+
+        // 5. Crisp advancing fracture tip glint while actively propagating
+        if (clamped > 0.05 && clamped < 0.98) {
+          ctx.beginPath();
+          ctx.arc(tx, ty, 2.2, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(248, 250, 255, 0.92)";
+          ctx.fill();
+        }
+      }
+
+      function drawVoronoiCracksSequential(ctx, mesh, cardElapsedMs, outerElapsedMs, theme, pausePulse) {
+        const accentRgb = hexToRgb(theme.border);
         ctx.save();
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
 
-        // 1. STAGE A: Cracks strictly inside the clicked center card
-        rays.forEach((r, idx) => {
-          const lp = Math.min(1, Math.max(0, cardP * 1.25 - (idx % 3) * 0.05));
-          if (lp <= 0) return;
-
-          // Dark depth fracture shadow
-          ctx.save();
-          ctx.translate(-1.0, 1.4);
-          traceSegmentedRay(ctx, r.cardPts, lp);
-          ctx.strokeStyle = "rgba(4, 7, 13, 0.80)";
-          ctx.lineWidth = idx % 2 === 0 ? 3.3 : 2.5;
-          ctx.stroke();
-          ctx.restore();
-
-          // Ice-slate glass bevel (#CBD5E1)
-          ctx.save();
-          ctx.translate(1.2, 0.7);
-          traceSegmentedRay(ctx, r.cardPts, lp);
-          ctx.strokeStyle = "rgba(203, 213, 225, 0.78)";
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-          ctx.restore();
-
-          // Sharp ivory glass fissure (#E6ECF5)
-          traceSegmentedRay(ctx, r.cardPts, lp);
-          ctx.strokeStyle = "rgba(240, 245, 252, 0.96)";
-          ctx.lineWidth = idx % 2 === 0 ? 2.1 : 1.5;
-          ctx.stroke();
-
-          if (idx % 3 === 0) {
-            traceSegmentedRay(ctx, r.cardPts, lp);
-            ctx.strokeStyle = accentStroke;
-            ctx.lineWidth = 1.05;
-            ctx.stroke();
-          }
-
-          // Inner card concentric web
-          const rNext = rays[(idx + 1) % rays.length];
-          if (cardP > 0.34) {
-            const rp = Math.min(1, (cardP - 0.34) / 0.44);
-            ctx.beginPath();
-            ctx.moveTo(r.p1[0], r.p1[1]);
-            ctx.lineTo(r.p1[0] + (rNext.p1[0] - r.p1[0]) * rp, r.p1[1] + (rNext.p1[1] - r.p1[1]) * rp);
-            ctx.strokeStyle = "rgba(232, 240, 250, 0.86)";
-            ctx.lineWidth = 1.5;
-            ctx.stroke();
-          }
-          if (cardP > 0.62) {
-            const sp = Math.min(1, (cardP - 0.62) / 0.38);
-            ctx.beginPath();
-            ctx.moveTo(r.p1[0], r.p1[1]);
-            ctx.lineTo(r.p1[0] + (r.spurIn[0] - r.p1[0]) * sp, r.p1[1] + (r.spurIn[1] - r.p1[1]) * sp);
-            ctx.strokeStyle = "rgba(186, 202, 222, 0.70)";
-            ctx.lineWidth = 1.1;
-            ctx.stroke();
-          }
-
-          // Subtle tension glint at card border during pause before outer propagation
-          if (pausePulse > 0 && outerP <= 0.02 && idx % 2 === 0) {
-            ctx.beginPath();
-            ctx.arc(r.p2[0], r.p2[1], 1.8 + pausePulse * 2.2, 0, Math.PI * 2);
-            ctx.fillStyle = `rgba(236, 243, 252, ${(0.35 + pausePulse * 0.45).toFixed(3)})`;
-            ctx.fill();
-          }
+        // Draw card cracks sequentially (Tahap 1)
+        mesh.cardEdges.forEach((e) => {
+          const p = (cardElapsedMs - e.startAt) / e.dur;
+          if (p > 0) drawCrackSegment(ctx, e, easeOutCubic(Math.min(1, p)), theme, accentRgb);
         });
 
-        // Epicenter impact star dot
-        ctx.beginPath();
-        ctx.arc(impX, impY, 3.6 + Math.min(1, cardP) * 2.2, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(244, 247, 252, 0.96)";
-        ctx.fill();
+        // Subtle tension pulse on card boundary vertices during the 900ms dramatic pause
+        if (pausePulse > 0 && outerElapsedMs <= 0) {
+          mesh.cardEdges.forEach((e, idx) => {
+            if (idx % 2 !== 0) return;
+            ctx.beginPath();
+            ctx.arc(e.to[0], e.to[1], 1.6 + pausePulse * 2.0, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(238, 244, 252, ${(0.25 + pausePulse * 0.45).toFixed(3)})`;
+            ctx.fill();
+          });
+        }
 
-        // 2. STAGE C: After pause, cracks burst outward from card border (p2) across ENTIRE viewport!
-        if (outerP > 0) {
-          rays.forEach((r, idx) => {
-            const op = Math.min(1, Math.max(0, outerP * 1.24 - (idx % 4) * 0.045));
-            if (op <= 0) return;
-
-            ctx.save();
-            ctx.translate(-1.0, 1.4);
-            traceSegmentedRay(ctx, r.outerPts, op);
-            ctx.strokeStyle = "rgba(4, 7, 13, 0.78)";
-            ctx.lineWidth = idx % 2 === 0 ? 3.1 : 2.3;
-            ctx.stroke();
-            ctx.restore();
-
-            ctx.save();
-            ctx.translate(1.2, 0.7);
-            traceSegmentedRay(ctx, r.outerPts, op);
-            ctx.strokeStyle = "rgba(148, 163, 184, 0.76)";
-            ctx.lineWidth = 1.4;
-            ctx.stroke();
-            ctx.restore();
-
-            traceSegmentedRay(ctx, r.outerPts, op);
-            ctx.strokeStyle = "rgba(232, 240, 250, 0.94)";
-            ctx.lineWidth = idx % 2 === 0 ? 1.9 : 1.35;
-            ctx.stroke();
-
-            if (idx % 3 === 0) {
-              traceSegmentedRay(ctx, [r.p2, r.p3], Math.min(1, op * 1.5));
-              ctx.strokeStyle = accentStroke;
-              ctx.lineWidth = 1.0;
-              ctx.stroke();
-            }
-
-            const rNext = rays[(idx + 1) % rays.length];
-            [
-              [0.06, r.p2, rNext.p2, 1.45, 0.78],
-              [0.36, r.p3, rNext.p3, 1.3, 0.72],
-              [0.68, r.p4, rNext.p4, 1.1, 0.56],
-            ].forEach(([startAt, pA, pB, lw, alpha]) => {
-              if (outerP > startAt) {
-                const rp = Math.min(1, (outerP - startAt) / 0.28);
-                ctx.beginPath();
-                ctx.moveTo(pA[0], pA[1]);
-                ctx.lineTo(pA[0] + (pB[0] - pA[0]) * rp, pA[1] + (pB[1] - pA[1]) * rp);
-                ctx.strokeStyle = `rgba(230, 236, 245, ${alpha})`;
-                ctx.lineWidth = lw;
-                ctx.stroke();
-              }
-            });
-
-            if (outerP > 0.44) {
-              const sp = Math.min(1, (outerP - 0.44) / 0.34);
-              ctx.beginPath();
-              ctx.moveTo(r.p3[0], r.p3[1]);
-              ctx.lineTo(r.p3[0] + (r.spurOut[0] - r.p3[0]) * sp, r.p3[1] + (r.spurOut[1] - r.p3[1]) * sp);
-              ctx.strokeStyle = "rgba(186, 202, 222, 0.64)";
-              ctx.lineWidth = 1.05;
-              ctx.stroke();
-            }
+        // Draw outer viewport cracks sequentially one-by-one (Tahap 2)
+        if (outerElapsedMs > 0) {
+          mesh.outerEdges.forEach((e) => {
+            const p = (outerElapsedMs - e.startAt) / e.dur;
+            if (p > 0) drawCrackSegment(ctx, e, easeOutCubic(Math.min(1, p)), theme, accentRgb);
           });
         }
 
         ctx.restore();
       }
 
-      // Assign 5 progressive waves radiating slowly outward from Click 2 (used by fallback mode too)
-      function assignProgressiveGlassWaves(mesh, x2, y2) {
-        const ranked = mesh.shards.map((sh) => {
-          const d = Math.hypot(sh.cx - x2, sh.cy - y2);
-          const jittered = d * (0.82 + seededRand(sh.id * 71 + 13) * 0.36);
-          return { sh, jittered };
-        });
-        ranked.sort((a, b) => a.jittered - b.jittered);
+      function assignFallbackCascade(mesh, clickedShard) {
+        const firstIds = new Set([clickedShard.id]);
+        const others = mesh.shards
+          .filter((s) => s.id !== clickedShard.id)
+          .map((s) => ({
+            sh: s,
+            dist: Math.hypot(s.cx - clickedShard.cx, s.cy - clickedShard.cy),
+          }))
+          .sort((a, b) => a.dist - b.dist);
 
-        const waveStarts = [40, 320, 620, 930, 1240];
-        const total = ranked.length;
-        ranked.forEach((entry, rank) => {
-          const sh = entry.sh;
-          const frac = rank / Math.max(1, total);
-          const wIdx = Math.min(4, Math.floor(frac * 5));
-          const inWaveFrac = (frac * 5) - wIdx;
-          const dx = sh.cx - x2;
-          const dy = sh.cy - y2;
-          const dist = Math.hypot(dx, dy) || 1;
-          const dirSign = sh.id % 2 === 0 ? 1 : -1;
+        if (clickedShard.area < 18000 && others.length > 0) {
+          firstIds.add(others[0].sh.id);
+        }
 
-          sh.wave = wIdx;
-          sh.releaseAt = waveStarts[wIdx] + inWaveFrac * 120 + seededRand(sh.id * 43) * 35;
-          const speed = 175 + (1 - frac) * 185 + seededRand(sh.id * 19) * 85;
-          sh.vx = (dx / dist) * speed;
-          sh.vy = (dy / dist) * speed * 0.65 - (wIdx < 2 ? 48 : 10);
-          sh.gravity = 580 + seededRand(sh.id * 23) * 290;
-          sh.vRot = dirSign * (0.48 + seededRand(sh.id * 31) * 0.85);
+        const rest = others.filter((o) => !firstIds.has(o.sh.id));
+        const configurePhysics = (sh, releaseAt, rankFrac) => {
+          const dx = sh.cx - clickedShard.cx;
+          const dy = sh.cy - clickedShard.cy;
+          const d = Math.hypot(dx, dy) || 1;
+          sh.releaseAt = releaseAt;
+          const speed = 130 + (1 - rankFrac) * 140 + seededRand(sh.id * 19) * 70;
+          sh.vx = (dx / d) * speed;
+          sh.vy = (dy / d) * speed * 0.45 - 38;
+          sh.gravity = 680 + seededRand(sh.id * 23) * 260;
+          sh.vRot = sh.tiltDir * (0.45 + seededRand(sh.id * 31) * 0.85);
+          sh.vTilt = sh.tiltDir * (0.9 + seededRand(sh.id * 41) * 0.9);
+        };
+
+        mesh.shards.forEach((sh) => {
+          if (firstIds.has(sh.id)) configurePhysics(sh, 0, 0);
         });
+        rest.forEach((entry, idx) => {
+          const waveIdx = Math.floor(idx / 3);
+          const inWave = (idx % 3) * 28;
+          configurePhysics(entry.sh, 1000 + waveIdx * 130 + inWave, idx / Math.max(1, rest.length));
+        });
+        const maxWave = Math.floor(Math.max(0, rest.length - 1) / 3);
+        return 1000 + maxWave * 130 + 680;
       }
 
-      function drawGlassSnapshotShard(ctx, sh, snapshotCanvas, vw, vh, dx, dy, rot, alpha, isFalling, stressPulse) {
+      function drawFallbackShard(ctx, sh, snap, vw, vh, dx, dy, rot, tilt, alpha, isFalling, isHovered, accentRgb) {
         if (alpha <= 0.005) return;
         ctx.save();
         ctx.globalAlpha = alpha;
         ctx.translate(sh.cx + dx, sh.cy + dy);
         ctx.rotate(rot);
+        if (isFalling && tilt) {
+          ctx.scale(Math.max(0.45, Math.cos(tilt * 0.45)), Math.max(0.55, Math.cos(tilt * 0.35)));
+        } else if (isHovered) {
+          ctx.scale(1.016, 1.016);
+        }
 
-        if (isFalling) {
+        if (isFalling || isHovered) {
           ctx.beginPath();
           sh.localPoly.forEach(([px, py], k) => {
-            if (k === 0) ctx.moveTo(px + 4, py + 9);
-            else ctx.lineTo(px + 4, py + 9);
+            if (k === 0) ctx.moveTo(px + 3, py + (isFalling ? 9 : 5));
+            else ctx.lineTo(px + 3, py + (isFalling ? 9 : 5));
           });
           ctx.closePath();
-          ctx.fillStyle = "rgba(0, 0, 0, 0.40)";
+          ctx.fillStyle = isFalling ? "rgba(0,0,0,0.42)" : "rgba(0,0,0,0.28)";
           ctx.fill();
         }
 
@@ -1834,25 +1951,28 @@
 
         ctx.save();
         ctx.clip();
-        ctx.drawImage(snapshotCanvas, 0, 0, snapshotCanvas.width, snapshotCanvas.height, -sh.cx, -sh.cy, vw, vh);
-        if (isFalling) {
-          const sheen = ctx.createLinearGradient(-70, -70, 70, 70);
-          sheen.addColorStop(0, "rgba(255, 255, 255, 0)");
-          sheen.addColorStop(0.45, "rgba(230, 240, 252, 0.16)");
-          sheen.addColorStop(0.55, "rgba(255, 255, 255, 0.24)");
-          sheen.addColorStop(1, "rgba(255, 255, 255, 0)");
+        ctx.drawImage(snap, 0, 0, snap.width, snap.height, -sh.cx, -sh.cy, vw, vh);
+        if (isFalling || isHovered) {
+          const sheen = ctx.createLinearGradient(-90, -90, 90, 90);
+          sheen.addColorStop(0, "rgba(255,255,255,0)");
+          sheen.addColorStop(0.5, isFalling ? "rgba(240,246,255,0.26)" : "rgba(240,246,255,0.12)");
+          sheen.addColorStop(1, "rgba(255,255,255,0)");
           ctx.fillStyle = sheen;
-          ctx.fillRect(-350, -350, 700, 700);
+          ctx.fillRect(-400, -400, 800, 800);
         }
         ctx.restore();
 
-        // Crisp shattered glass edge thickness
-        ctx.strokeStyle = isFalling
-          ? "rgba(241, 245, 249, 0.92)"
-          : (stressPulse > 0 ? `rgba(245, 248, 255, ${(0.75 + stressPulse * 0.25).toFixed(3)})` : "rgba(226, 234, 245, 0.72)");
-        ctx.lineWidth = isFalling ? 1.85 : (stressPulse > 0 ? 1.8 : 1.15);
+        ctx.strokeStyle = isHovered
+          ? `rgba(248, 250, 255, 0.96)`
+          : (isFalling ? "rgba(241, 245, 249, 0.94)" : "rgba(226, 234, 245, 0.80)");
+        ctx.lineWidth = isHovered ? 2.2 : (isFalling ? 1.85 : 1.3);
         ctx.stroke();
 
+        if (isHovered) {
+          ctx.strokeStyle = `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, 0.58)`;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
         ctx.restore();
       }
 
@@ -1865,22 +1985,16 @@
         const eventId = Date.now() + "_" + Math.random().toString(36).slice(2, 8);
 
         if (host) {
-          launchPersistentViewportCrack(host, cardEl, model, theme, clickEvt, eventId, reducedMotion);
+          launchPersistentVoronoiCrack(host, cardEl, model, theme, clickEvt, eventId, reducedMotion);
         } else {
-          launchFallbackStageCrack(cardEl, model, theme, clickEvt, eventId, reducedMotion);
+          launchFallbackVoronoiCrack(cardEl, model, theme, clickEvt, eventId, reducedMotion);
         }
       }
 
       // =====================================================================
-      // PRIMARY MODE:
-      //   Step 1A (0..360ms):   Card cracks sharply inside center card ONLY
-      //   Step 1B (360..720ms): Pause (~360ms) with subtle tension at card edges
-      //   Step 1C (720..1300ms):Cracks resume and spiderweb across ENTIRE landing interface
-      //   Step 2  (1300ms+):    Freeze 1:1 snapshot of current landing UI under cracks ->
-      //                         Streamlit prepares next interface + model silently behind ->
-      //                         crack_handoff waits for Click 2 -> 5-wave slow glass shatter!
+      // PRIMARY MODE (TAHAP 1 -> JEDA 900ms -> TAHAP 2 SEQUENTIAL VORONOI -> TAHAP 3 HANDOFF):
       // =====================================================================
-      function launchPersistentViewportCrack(host, cardEl, model, theme, clickEvt, eventId, reducedMotion) {
+      function launchPersistentVoronoiCrack(host, cardEl, model, theme, clickEvt, eventId, reducedMotion) {
         const { win: pWin, doc: pDoc, frame: frameEl } = host;
 
         try {
@@ -1904,12 +2018,12 @@
         const rawCardY = clickEvt && clickEvt.clientY ? clickEvt.clientY : (cardRect.top + cardRect.height * 0.78);
         const vw = pWin.innerWidth || pDoc.documentElement.clientWidth || 1280;
         const vh = pWin.innerHeight || pDoc.documentElement.clientHeight || 800;
-        const impX = Math.max(cardBoxVP.left + 28, Math.min(cardBoxVP.left + cardBoxVP.width - 28, frameRect.left + rawCardX));
-        const impY = Math.max(cardBoxVP.top + 28, Math.min(cardBoxVP.top + cardBoxVP.height - 28, frameRect.top + rawCardY));
+        const impX = Math.max(cardBoxVP.left + 24, Math.min(cardBoxVP.left + cardBoxVP.width - 24, frameRect.left + rawCardX));
+        const impY = Math.max(cardBoxVP.top + 24, Math.min(cardBoxVP.top + cardBoxVP.height - 24, frameRect.top + rawCardY));
 
         const dpr = Math.min(pWin.devicePixelRatio || 1, 2);
 
-        // Capture exact 1:1 visual snapshot of the current landing interface BEFORE any shake/switch!
+        // Capture exact 1:1 visual snapshot of the current landing UI BEFORE any shake or rerun!
         const landingSnapshot = captureLandingViewportSnapshot(host, vw, vh, dpr);
 
         if (!reducedMotion) {
@@ -1944,7 +2058,7 @@
         overlay.id = "mlStudioCrackOverlay";
         overlay.setAttribute("role", "button");
         overlay.setAttribute("tabindex", "0");
-        overlay.setAttribute("aria-label", "Klik di mana saja untuk memecahkan kaca");
+        overlay.setAttribute("aria-label", "Klik bagian kaca mana saja untuk memecahkannya duluan");
         overlay.style.cssText = [
           "position:fixed",
           "inset:0",
@@ -1971,7 +2085,7 @@
         promptPill.style.cssText = [
           "position:absolute",
           "left:50%",
-          "bottom:clamp(30px, 6.2vh, 66px)",
+          "bottom:clamp(28px, 5.8vh, 62px)",
           "transform:translate(-50%, 8px)",
           "display:inline-flex",
           "flex-direction:column",
@@ -2002,7 +2116,8 @@
         pDoc.body.appendChild(overlay);
 
         const ctx = canvas.getContext("2d");
-        const mesh = buildTwoStageFractureMesh(vw, vh, cardBoxVP, impX, impY);
+        const seedSalt = Math.floor((Date.now() % 997) + 13);
+        const mesh = buildVoronoiGlassMesh(vw, vh, cardBoxVP, impX, impY, seedSalt);
 
         pWin.__ML_STUDIO_CRACK_STATE__ = {
           eventId: eventId,
@@ -2015,48 +2130,52 @@
           impX: impX,
           impY: impY,
           cardBox: cardBoxVP,
+          seedSalt: seedSalt,
           reducedMotion: reducedMotion,
           mesh: mesh,
           snapshotCanvas: landingSnapshot,
         };
 
-        // Timing: 1A Card Crack (0..360ms) -> 1B Pause (360..720ms) -> 1C Full Interface Spread (720..1300ms)
-        const CARD_CRACK_END = reducedMotion ? 130 : 360;
-        const PAUSE_END = reducedMotion ? 260 : 720;
-        const FULL_SPREAD_END = reducedMotion ? 400 : 1300;
+        // Exact Mandatory Timing:
+        // Tahap 1A: Card crack only (0..380ms)
+        // Tahap 1B: Dramatic pause ~900ms (380..1280ms)
+        // Tahap 2:  Sequential Voronoi branching cracks across entire viewport ~1160ms (1280..2440ms)
+        const T_CARD_END = reducedMotion ? 140 : 380;
+        const T_PAUSE_END = reducedMotion ? 360 : 1280;
+        const T_SPREAD_END = reducedMotion ? 560 : 2440;
         const tStart = performance.now();
 
-        function stepCrackPropagation(now) {
+        function stepSequentialCracks(now) {
           const el = now - tStart;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, vw, vh);
 
-          if (el < CARD_CRACK_END) {
-            // STEP 1A: Crisp crack strictly inside the clicked center card (transparent over live DOM!)
-            const p = easeOutCubic(Math.min(1, el / CARD_CRACK_END));
-            if (!reducedMotion && p < 0.75) {
-              const rp = p / 0.75;
+          if (el < T_CARD_END) {
+            // TAHAP 1A: Sequential irregular cracks strictly inside the clicked card
+            const cardEl = reducedMotion ? 999 : el;
+            if (!reducedMotion && el < 260) {
+              const rp = el / 260;
               ctx.beginPath();
-              ctx.arc(impX, impY, 10 + rp * 64, 0, Math.PI * 2);
-              ctx.strokeStyle = `rgba(235, 242, 252, ${(1 - rp) * 0.55})`;
+              ctx.arc(impX, impY, 10 + rp * 60, 0, Math.PI * 2);
+              ctx.strokeStyle = `rgba(235, 242, 252, ${(1 - rp) * 0.52})`;
               ctx.lineWidth = 1.8;
               ctx.stroke();
             }
-            drawTwoStageGlassCracks(ctx, mesh, p, 0, theme, 0);
-          } else if (el < PAUSE_END) {
-            // STEP 1B: Dramatic Pause right at the card border before spreading!
-            const pauseNorm = (el - CARD_CRACK_END) / Math.max(1, PAUSE_END - CARD_CRACK_END);
-            const pulse = Math.sin(pauseNorm * Math.PI);
-            drawTwoStageGlassCracks(ctx, mesh, 1, 0, theme, pulse);
-          } else if (el < FULL_SPREAD_END) {
-            // STEP 1C: Cracks resume and spiderweb outward across ENTIRE landing interface!
-            const outerP = easeOutCubic(Math.min(1, (el - PAUSE_END) / Math.max(1, FULL_SPREAD_END - PAUSE_END)));
-            drawTwoStageGlassCracks(ctx, mesh, 1, outerP, theme, 0);
+            drawVoronoiCracksSequential(ctx, mesh, cardEl, 0, theme, 0);
+          } else if (el < T_PAUSE_END) {
+            // TAHAP 1B: Dramatic 900ms pause right on the cracked card before outer cracks begin!
+            const pauseFrac = (el - T_CARD_END) / Math.max(1, T_PAUSE_END - T_CARD_END);
+            const pulse = Math.sin(pauseFrac * Math.PI * 2) * 0.5 + 0.5;
+            drawVoronoiCracksSequential(ctx, mesh, 9999, 0, theme, pulse);
+          } else if (el < T_SPREAD_END) {
+            // TAHAP 2: Staggered sequential Voronoi crack propagation one segment at a time!
+            const outerEl = reducedMotion ? 9999 : (el - T_PAUSE_END);
+            drawVoronoiCracksSequential(ctx, mesh, 9999, outerEl, theme, 0);
           } else {
-            // STEP 1 COMPLETE: Lock 1:1 frozen snapshot of the current landing interface + full cracks
-            // so Streamlit can prepare the next feature page behind it with ZERO visual change!
+            // TAHAP 3: Lock 1:1 frozen snapshot of current landing UI + full Voronoi cracks,
+            // then silently trigger Streamlit to prepare the next feature page BEHIND the glass!
             ctx.drawImage(landingSnapshot, 0, 0, landingSnapshot.width, landingSnapshot.height, 0, 0, vw, vh);
-            drawTwoStageGlassCracks(ctx, mesh, 1, 1, theme, 0);
+            drawVoronoiCracksSequential(ctx, mesh, 9999, 9999, theme, 0);
 
             promptPill.style.opacity = "1";
             promptPill.style.transform = "translate(-50%, 0)";
@@ -2065,17 +2184,17 @@
             return;
           }
 
-          requestAnimationFrame(stepCrackPropagation);
+          requestAnimationFrame(stepSequentialCracks);
         }
 
-        requestAnimationFrame(stepCrackPropagation);
+        requestAnimationFrame(stepSequentialCracks);
       }
 
       // =====================================================================
-      // FALLBACK MODE (Strict cross-origin iframe sandbox)
-      // Same exact Card Crack -> Pause -> Full-Stage Spread -> Wait Click 2 -> 5-Wave Glass Shatter
+      // FALLBACK MODE (If parent DOM access is restricted)
+      // Preserves Voronoi Card Crack -> 900ms Pause -> Sequential Spread -> Hover/Click Shard -> 1s Hold -> Cascade
       // =====================================================================
-      function launchFallbackStageCrack(cardEl, model, theme, clickEvt, eventId, reducedMotion) {
+      function launchFallbackVoronoiCrack(cardEl, model, theme, clickEvt, eventId, reducedMotion) {
         const stageRect = stageShell.getBoundingClientRect();
         const cardRect = cardEl.getBoundingClientRect();
         const w = stageRect.width;
@@ -2086,11 +2205,12 @@
           width: cardRect.width,
           height: cardRect.height,
         };
-        const impX = clickEvt && clickEvt.clientX ? Math.max(cardBox.left + 24, Math.min(cardBox.left + cardBox.width - 24, clickEvt.clientX - stageRect.left)) : (cardBox.left + cardBox.width * 0.5);
-        const impY = clickEvt && clickEvt.clientY ? Math.max(cardBox.top + 24, Math.min(cardBox.top + cardBox.height - 24, clickEvt.clientY - stageRect.top)) : (cardBox.top + cardBox.height * 0.78);
+        const impX = clickEvt && clickEvt.clientX ? Math.max(cardBox.left + 20, Math.min(cardBox.left + cardBox.width - 20, clickEvt.clientX - stageRect.left)) : (cardBox.left + cardBox.width * 0.5);
+        const impY = clickEvt && clickEvt.clientY ? Math.max(cardBox.top + 20, Math.min(cardBox.top + cardBox.height - 20, clickEvt.clientY - stageRect.top)) : (cardBox.top + cardBox.height * 0.78);
 
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const stageSnap = captureLandingViewportSnapshot(null, w, h, dpr);
+        const accentRgb = hexToRgb(theme.border);
 
         shatterCanvas.width = Math.max(1, Math.round(w * dpr));
         shatterCanvas.height = Math.max(1, Math.round(h * dpr));
@@ -2101,47 +2221,73 @@
 
         if (!reducedMotion) cardEl.classList.add("card-shaking");
 
-        const mesh = buildTwoStageFractureMesh(w, h, cardBox, impX, impY);
+        const mesh = buildVoronoiGlassMesh(w, h, cardBox, impX, impY, Math.floor((Date.now() % 997) + 13));
 
         const pill = document.createElement("div");
         pill.style.cssText = [
-          "position:absolute;left:50%;bottom:30px;transform:translateX(-50%);z-index:1001;",
+          "position:absolute;left:50%;bottom:28px;transform:translateX(-50%);z-index:1001;",
           "padding:10px 20px;border-radius:9999px;background:rgba(12,16,24,0.92);",
           `border:1.4px solid ${theme.border};color:#F2F5FA;font-size:13px;font-weight:600;`,
           "pointer-events:none;opacity:0;transition:opacity 220ms ease;",
         ].join("");
-        pill.textContent = "Klik di mana saja untuk memecahkan kaca";
+        pill.textContent = "Klik bagian kaca mana saja untuk memecahkannya duluan";
         stageShell.appendChild(pill);
 
         let phase = "p1";
+        let hoveredId = -1;
         let click2At = 0;
+        let totalCascadeMs = 2400;
         const t0 = performance.now();
-        const T_CARD = reducedMotion ? 130 : 360;
-        const T_PAUSE = reducedMotion ? 240 : 700;
-        const T_FULL = reducedMotion ? 380 : 1260;
+        const T_CARD = reducedMotion ? 140 : 380;
+        const T_PAUSE = reducedMotion ? 340 : 1280;
+        const T_FULL = reducedMotion ? 520 : 2440;
 
-        function startClick2(x2, y2) {
+        function findShardAt(px, py) {
+          for (let i = 0; i < mesh.shards.length; i++) {
+            if (pointInPolygon(px, py, mesh.shards[i].poly)) return mesh.shards[i];
+          }
+          let best = mesh.shards[0], bd = Infinity;
+          mesh.shards.forEach((s) => {
+            const d = Math.hypot(s.cx - px, s.cy - py);
+            if (d < bd) { bd = d; best = s; }
+          });
+          return best;
+        }
+
+        function triggerShardBreak(px, py) {
           if (phase !== "p2") return;
           phase = "p3";
           click2At = performance.now();
           pill.style.opacity = "0";
           shatterCanvas.style.cursor = "default";
-          if (!reducedMotion) assignProgressiveGlassWaves(mesh, x2, y2);
-        }
-
-        function onStageClick(evt) {
-          if (phase !== "p2") return;
-          const r = shatterCanvas.getBoundingClientRect();
-          startClick2(evt.clientX - r.left, evt.clientY - r.top);
-        }
-        function onStageKey(evt) {
-          if (phase === "p2" && (evt.key === "Enter" || evt.key === " ")) {
-            evt.preventDefault();
-            startClick2(w * 0.5, h * 0.5);
+          const chosen = findShardAt(px, py);
+          if (!reducedMotion && chosen) {
+            totalCascadeMs = assignFallbackCascade(mesh, chosen);
+          } else {
+            totalCascadeMs = 280;
           }
         }
-        shatterCanvas.addEventListener("click", onStageClick);
-        window.addEventListener("keydown", onStageKey);
+
+        function onMove(evt) {
+          if (phase !== "p2") return;
+          const r = shatterCanvas.getBoundingClientRect();
+          const s = findShardAt(evt.clientX - r.left, evt.clientY - r.top);
+          hoveredId = s ? s.id : -1;
+        }
+        function onClick(evt) {
+          if (phase !== "p2") return;
+          const r = shatterCanvas.getBoundingClientRect();
+          triggerShardBreak(evt.clientX - r.left, evt.clientY - r.top);
+        }
+        function onKey(evt) {
+          if (phase === "p2" && (evt.key === "Enter" || evt.key === " ")) {
+            evt.preventDefault();
+            triggerShardBreak(w * 0.5, h * 0.5);
+          }
+        }
+        shatterCanvas.addEventListener("pointermove", onMove);
+        shatterCanvas.addEventListener("click", onClick);
+        window.addEventListener("keydown", onKey);
 
         function tick(now) {
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2150,47 +2296,47 @@
           if (phase === "p1") {
             const el = now - t0;
             if (el < T_CARD) {
-              drawTwoStageGlassCracks(ctx, mesh, easeOutCubic(el / T_CARD), 0, theme, 0);
+              drawVoronoiCracksSequential(ctx, mesh, reducedMotion ? 9999 : el, 0, theme, 0);
             } else if (el < T_PAUSE) {
-              drawTwoStageGlassCracks(ctx, mesh, 1, 0, theme, Math.sin(((el - T_CARD) / (T_PAUSE - T_CARD)) * Math.PI));
+              const pf = (el - T_CARD) / Math.max(1, T_PAUSE - T_CARD);
+              drawVoronoiCracksSequential(ctx, mesh, 9999, 0, theme, Math.sin(pf * Math.PI * 2) * 0.5 + 0.5);
             } else if (el < T_FULL) {
-              drawTwoStageGlassCracks(ctx, mesh, 1, easeOutCubic((el - T_PAUSE) / (T_FULL - T_PAUSE)), theme, 0);
+              drawVoronoiCracksSequential(ctx, mesh, 9999, reducedMotion ? 9999 : (el - T_PAUSE), theme, 0);
             } else {
               phase = "p2";
               shatterCanvas.style.cursor = "pointer";
               pill.style.opacity = "1";
-              ctx.drawImage(stageSnap, 0, 0, stageSnap.width, stageSnap.height, 0, 0, w, h);
-              drawTwoStageGlassCracks(ctx, mesh, 1, 1, theme, 0);
             }
           } else if (phase === "p2") {
-            ctx.drawImage(stageSnap, 0, 0, stageSnap.width, stageSnap.height, 0, 0, w, h);
-            drawTwoStageGlassCracks(ctx, mesh, 1, 1, theme, 0);
+            mesh.shards.forEach((sh) => {
+              if (sh.id !== hoveredId) drawFallbackShard(ctx, sh, stageSnap, w, h, 0, 0, 0, 0, 1, false, false, accentRgb);
+            });
+            const hov = mesh.shards.find((s) => s.id === hoveredId);
+            if (hov) drawFallbackShard(ctx, hov, stageSnap, w, h, 0, -2.5, 0, 0, 1, false, true, accentRgb);
           } else if (phase === "p3") {
             const el = now - click2At;
-            const total = reducedMotion ? 260 : 1850;
             if (reducedMotion) {
-              ctx.globalAlpha = Math.max(0, 1 - el / total);
+              ctx.globalAlpha = Math.max(0, 1 - el / totalCascadeMs);
               ctx.drawImage(stageSnap, 0, 0, stageSnap.width, stageSnap.height, 0, 0, w, h);
-              drawTwoStageGlassCracks(ctx, mesh, 1, 1, theme, 0);
+              drawVoronoiCracksSequential(ctx, mesh, 9999, 9999, theme, 0);
             } else {
               mesh.shards.forEach((sh) => {
                 if (el < sh.releaseAt) {
-                  const pre = sh.releaseAt - el;
-                  const sp = pre < 130 ? (1 - pre / 130) : 0;
-                  const jitterX = sp > 0 ? Math.sin(el * 0.08 + sh.id) * 1.5 * sp : 0;
-                  drawGlassSnapshotShard(ctx, sh, stageSnap, w, h, jitterX, sp * 1.5, 0, 1, false, sp);
+                  drawFallbackShard(ctx, sh, stageSnap, w, h, 0, 0, 0, 0, 1, false, false, accentRgb);
                 } else {
                   const lt = el - sh.releaseAt;
-                  const tn = Math.min(1, lt / 540);
+                  if (lt >= 620) return;
+                  const tn = lt / 620;
                   const ts = lt / 1000;
                   const alpha = tn < 0.25 ? 1 : Math.max(0, 1 - Math.pow((tn - 0.25) / 0.75, 1.35));
-                  drawGlassSnapshotShard(ctx, sh, stageSnap, w, h, sh.vx * ts * 0.55, sh.vy * ts * 0.55 + 0.5 * sh.gravity * ts * ts, sh.vRot * ts, alpha, true, 0);
+                  drawFallbackShard(ctx, sh, stageSnap, w, h, sh.vx * ts * 0.65, sh.vy * ts * 0.65 + 0.5 * sh.gravity * ts * ts, sh.vRot * ts, sh.vTilt * ts, alpha, true, false, accentRgb);
                 }
               });
             }
-            if (el >= total) {
-              shatterCanvas.removeEventListener("click", onStageClick);
-              window.removeEventListener("keydown", onStageKey);
+            if (el >= totalCascadeMs) {
+              shatterCanvas.removeEventListener("pointermove", onMove);
+              shatterCanvas.removeEventListener("click", onClick);
+              window.removeEventListener("keydown", onKey);
               pill.remove();
               shatterCanvas.style.display = "none";
               shatterCanvas.style.pointerEvents = "none";
