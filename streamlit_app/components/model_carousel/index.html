@@ -1433,9 +1433,27 @@
       }
 
       // =====================================================================
-      // VORONOI IRREGULAR SHATTERED-PANE ENGINE (NOT Spiderweb!)
-      // Exact Half-Plane Polygon Clipping + BFS Sequential Branching Cracks
+      // STRICT 7-STATE FINITE STATE MACHINE + NON-UNIFORM JAGGED VORONOI ENGINE
+      //   IDLE -> S1_CARD_CRACK_ONLY -> S2_DRAMATIC_PAUSE (1500ms) ->
+      //   S3_SLOW_SCREEN_CREEP (2850ms) -> S4_WAIT_USER_PICK_SHARD ->
+      //   S5_SINGLE_SHARD_BREAK_AND_WAIT (1000ms) -> S6_SLOW_CASCADE_SHATTER -> DONE
       // =====================================================================
+      const FSM = {
+        IDLE: "IDLE",
+        S1_CARD_CRACK_ONLY: "S1_CARD_CRACK_ONLY",
+        S2_DRAMATIC_PAUSE: "S2_DRAMATIC_PAUSE",
+        S3_SLOW_SCREEN_CREEP: "S3_SLOW_SCREEN_CREEP",
+        S4_WAIT_USER_PICK_SHARD: "S4_WAIT_USER_PICK_SHARD",
+        S5_SINGLE_SHARD_BREAK_AND_WAIT: "S5_SINGLE_SHARD_BREAK_AND_WAIT",
+        S6_SLOW_CASCADE_SHATTER: "S6_SLOW_CASCADE_SHATTER",
+        DONE: "DONE",
+      };
+
+      const CARD_SILHOUETTE_SVG_PATH =
+        "M 26 22 L 106 22 C 128 22 136 8 154 8 C 172 8 180 22 202 22 L 282 22 " +
+        "A 16 16 0 0 0 298 38 L 298 394 A 16 16 0 0 0 282 410 L 26 410 " +
+        "A 16 16 0 0 0 10 394 L 10 38 A 16 16 0 0 0 26 22 Z";
+
       function getParentHost() {
         try {
           const pWin = window.parent;
@@ -1462,7 +1480,27 @@
         return x - Math.floor(x);
       }
 
-      // Sutherland-Hodgman half-plane clip: keep points closer to site A than site B
+      function hashKey(str) {
+        let h = 2166136261;
+        for (let i = 0; i < str.length; i++) {
+          h ^= str.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return (h >>> 0) % 100000;
+      }
+
+      // Strict clipping mask matching the exact active ornamental card silhouette (0px leak outside card!)
+      function applyStrictCardClip(ctx, cardBox, dpr) {
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.translate(cardBox.left, cardBox.top);
+        ctx.scale(cardBox.width / 308, cardBox.height / 432);
+        const cardPath = new Path2D(CARD_SILHOUETTE_SVG_PATH);
+        ctx.clip(cardPath);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      // Sutherland-Hodgman half-plane clipping for Non-Uniform Voronoi Tessellation
       function clipPolygonHalfPlane(poly, ax, ay, bx, by) {
         if (!poly || poly.length < 3) return [];
         const mx = (ax + bx) * 0.5;
@@ -1513,11 +1551,11 @@
         return { area, cx: cx / (3 * area2), cy: cy / (3 * area2) };
       }
 
-      function pointInPolygon(x, y, poly) {
+      function pointInPolygon(x, y, vertices) {
         let inside = false;
-        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-          const xi = poly[i][0], yi = poly[i][1];
-          const xj = poly[j][0], yj = poly[j][1];
+        for (let i = 0, j = vertices.length - 1; i < vertices.length; j = i++) {
+          const xi = vertices[i][0], yi = vertices[i][1];
+          const xj = vertices[j][0], yj = vertices[j][1];
           const intersect = ((yi > y) !== (yj > y)) &&
             (x < ((xj - xi) * (y - yi)) / ((yj - yi) || 1e-9) + xi);
           if (intersect) inside = !inside;
@@ -1525,74 +1563,88 @@
         return inside;
       }
 
-      function buildVoronoiGlassMesh(w, h, cardBox, impX, impY, seedSalt) {
-        const salt = seedSalt || 17;
+      // Non-Uniform Stochastic Voronoi Partition (ZERO grid / ZERO row-col loop / ZERO Lloyd relaxation!)
+      // Includes 1-2 deterministic jagged micro-kinks (3-8px) on every shared interior edge so neighbors fit gap-free!
+      function buildNonUniformVoronoiMesh(w, h, cardBox, impX, impY, seedSalt) {
+        const salt = seedSalt || 29;
         const cL = Math.max(4, cardBox.left);
         const cR = Math.min(w - 4, cardBox.left + cardBox.width);
         const cT = Math.max(4, cardBox.top);
         const cB = Math.min(h - 4, cardBox.top + cardBox.height);
         const cW = Math.max(60, cR - cL);
         const cH = Math.max(80, cB - cT);
+        const cardCX = (cL + cR) * 0.5;
+        const cardCY = (cT + cB) * 0.5;
+        const minDim = Math.min(w, h);
+
+        let rngStep = 1;
+        function nextRand() {
+          rngStep += 1;
+          return seededRand(salt * 97 + rngStep * 31);
+        }
 
         const sites = [];
+        function canPlace(x, y, minDist) {
+          for (let i = 0; i < sites.length; i++) {
+            if (Math.hypot(sites[i].x - x, sites[i].y - y) < minDist) return false;
+          }
+          return true;
+        }
 
-        // 1. Place 6 irregular asymmetric seeds strictly inside the clicked card
-        const cardRel = [
-          [0.27, 0.19], [0.74, 0.24],
-          [0.24, 0.52], [0.76, 0.56],
-          [0.31, 0.84], [0.72, 0.81],
-        ];
-        cardRel.forEach(([rx, ry], idx) => {
-          const jx = (seededRand(salt * 31 + idx * 13 + 1) - 0.5) * 0.18;
-          const jy = (seededRand(salt * 37 + idx * 17 + 2) - 0.5) * 0.16;
-          sites.push({
-            x: Math.max(cL + 16, Math.min(cR - 16, cL + cW * (rx + jx))),
-            y: Math.max(cT + 16, Math.min(cB - 16, cT + cH * (ry + jy))),
-            isCard: true,
-          });
-        });
-
-        // 2. Place asymmetric irregular shattered-pane seeds across the surrounding viewport
-        //    (varied medium & large slanted 4/5/6-sided slabs — zero symmetrical grid!)
-        const cols = w < 640 ? 4 : (w < 1024 ? 6 : 7);
-        const rows = h < 640 ? 4 : 5;
-        const cellW = w / cols;
-        const cellH = h / rows;
-
-        let kSeed = 100;
-        for (let r = 0; r < rows; r++) {
-          for (let c = 0; c < cols; c++) {
-            kSeed++;
-            // Stagger alternate rows + strong asymmetric jitter for natural non-square broken panes
-            const rowShear = (r % 2 === 1) ? 0.22 : -0.14;
-            const jx = (seededRand(salt * 19 + kSeed * 23) - 0.5) * 0.72;
-            const jy = (seededRand(salt * 29 + kSeed * 41) - 0.5) * 0.72;
-            const sx = Math.max(24, Math.min(w - 24, (c + 0.5 + rowShear + jx) * cellW));
-            const sy = Math.max(24, Math.min(h - 24, (r + 0.5 + jy) * cellH));
-
-            // Keep outer sites outside the card zone so Voronoi edges hug the card cleanly
-            const padX = 22;
-            const padY = 22;
-            if (sx > cL - padX && sx < cR + padX && sy > cT - padY && sy < cB + padY) {
-              continue;
-            }
-            // Enforce minimum spacing so no ultra-tiny slivers appear
-            let tooClose = false;
-            for (let s = 0; s < sites.length; s++) {
-              if (Math.hypot(sites[s].x - sx, sites[s].y - sy) < Math.min(cellW, cellH) * 0.42) {
-                tooClose = true;
-                break;
-              }
-            }
-            if (!tooClose) sites.push({ x: sx, y: sy, isCard: false });
+        // Cluster A: 8 tighter organic points near/inside active card (smaller-to-medium jagged shards)
+        let attempts = 0;
+        const targetInner = w < 640 ? 6 : 8;
+        while (sites.length < targetInner && attempts < 280) {
+          attempts++;
+          const ang = nextRand() * Math.PI * 2;
+          const radFrac = 0.16 + Math.pow(nextRand(), 0.72) * 0.92;
+          const x = Math.max(24, Math.min(w - 24, cardCX + Math.cos(ang) * cW * 0.68 * radFrac));
+          const y = Math.max(24, Math.min(h - 24, cardCY + Math.sin(ang) * cH * 0.64 * radFrac));
+          if (canPlace(x, y, Math.max(58, minDim * 0.082))) {
+            sites.push({ x, y });
           }
         }
 
-        // 3. Exact Half-Plane Clipped Voronoi Cells covering 100% of [0, w] x [0, h]
-        const baseRect = [[0, 0], [w, 0], [w, h], [0, h]];
-        const shards = [];
-        let sid = 0;
+        // Cluster B: 11 wild non-uniform mid-viewport seeds (asymmetric 3/4/5/6-sided slabs)
+        const targetMid = sites.length + (w < 640 ? 7 : 11);
+        attempts = 0;
+        while (sites.length < targetMid && attempts < 450) {
+          attempts++;
+          const x = w * (0.06 + nextRand() * 0.88);
+          const y = h * (0.06 + nextRand() * 0.88);
+          if (canPlace(x, y, Math.max(92, minDim * 0.145))) {
+            sites.push({ x, y });
+          }
+        }
 
+        // Cluster C: 9 wide sparse outer-edge/corner seeds (large dramatic asymmetric outer plates!)
+        const targetTotal = w < 640 ? 22 : 28;
+        attempts = 0;
+        while (sites.length < targetTotal && attempts < 520) {
+          attempts++;
+          const edgePick = Math.floor(nextRand() * 4);
+          let x, y;
+          if (edgePick === 0) {
+            x = w * (0.04 + nextRand() * 0.92);
+            y = h * (0.03 + nextRand() * 0.24);
+          } else if (edgePick === 1) {
+            x = w * (0.74 + nextRand() * 0.23);
+            y = h * (0.05 + nextRand() * 0.90);
+          } else if (edgePick === 2) {
+            x = w * (0.04 + nextRand() * 0.92);
+            y = h * (0.74 + nextRand() * 0.23);
+          } else {
+            x = w * (0.03 + nextRand() * 0.23);
+            y = h * (0.05 + nextRand() * 0.90);
+          }
+          if (canPlace(x, y, Math.max(118, minDim * 0.185))) {
+            sites.push({ x, y });
+          }
+        }
+
+        // Exact Half-Plane Clipped Convex Voronoi Polygons
+        const baseRect = [[0, 0], [w, 0], [w, h], [0, h]];
+        const rawCells = [];
         for (let i = 0; i < sites.length; i++) {
           let poly = baseRect;
           const si = sites[i];
@@ -1601,32 +1653,10 @@
             poly = clipPolygonHalfPlane(poly, si.x, si.y, sites[j].x, sites[j].y);
             if (poly.length < 3) break;
           }
-          if (poly.length < 3) continue;
-          const { area, cx, cy } = polygonMetrics(poly);
-          if (area < 80) continue;
-
-          shards.push({
-            id: sid++,
-            poly,
-            cx,
-            cy,
-            area,
-            isCard: si.isCard,
-            localPoly: poly.map(([x, y]) => [x - cx, y - cy]),
-            glintAngle: (seededRand(sid * 53 + 9) - 0.5) * Math.PI,
-            edgeTint: seededRand(sid * 29 + 3),
-            tiltDir: sid % 2 === 0 ? 1 : -1,
-            wave: 0,
-            releaseAt: 0,
-            vx: 0,
-            vy: 0,
-            gravity: 700,
-            vRot: 0,
-            vTilt: 0,
-          });
+          if (poly.length >= 3) rawCells.push(poly);
         }
 
-        // 4. Extract Deduplicated Interior Voronoi Fracture Edges & Vertex Graph
+        // Deterministic shared-edge jagged micro-kinks (1-2 kinks of 3-8px per shared edge, 0px gaps!)
         const vKey = (pt) => `${Math.round(pt[0] * 2)},${Math.round(pt[1] * 2)}`;
         const isBorderEdge = (a, b) => {
           const eps = 2.0;
@@ -1638,123 +1668,211 @@
           );
         };
 
-        const edgeMap = new Map();
-        shards.forEach((sh) => {
-          const pts = sh.poly;
-          for (let i = 0; i < pts.length; i++) {
-            const a = pts[i];
-            const b = pts[(i + 1) % pts.length];
-            if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 2.5) continue;
-            if (isBorderEdge(a, b)) continue;
-            const ka = vKey(a);
-            const kb = vKey(b);
-            const pairKey = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
-            if (!edgeMap.has(pairKey)) {
-              const mx = (a[0] + b[0]) * 0.5;
-              const my = (a[1] + b[1]) * 0.5;
-              const inCard =
-                mx >= cL - 10 && mx <= cR + 10 &&
-                my >= cT - 10 && my <= cB + 10;
-              edgeMap.set(pairKey, {
-                id: edgeMap.size,
-                a,
-                b,
-                ka,
-                kb,
-                mx,
-                my,
-                len: Math.hypot(b[0] - a[0], b[1] - a[1]),
-                isCardEdge: inCard,
-                from: a,
-                to: b,
-                startAt: 0,
-                dur: 120,
-              });
+        const sharedEdgeMap = new Map();
+        function getOrCreateSharedEdge(a, b) {
+          const ka = vKey(a);
+          const kb = vKey(b);
+          const forward = ka < kb;
+          const pairKey = forward ? `${ka}|${kb}` : `${kb}|${ka}`;
+          if (!sharedEdgeMap.has(pairKey)) {
+            const pA = forward ? a : b;
+            const pB = forward ? b : a;
+            const dx = pB[0] - pA[0];
+            const dy = pB[1] - pA[1];
+            const L = Math.hypot(dx, dy);
+            const border = isBorderEdge(pA, pB);
+            const kinks = [];
+            if (!border && L >= 34) {
+              const ux = -dy / L;
+              const uy = dx / L;
+              const hBase = hashKey(pairKey);
+              const kinkCount = L >= 112 ? 2 : 1;
+              for (let k = 0; k < kinkCount; k++) {
+                const t = kinkCount === 1
+                  ? (0.38 + seededRand(hBase + 7) * 0.24)
+                  : (k === 0 ? (0.28 + seededRand(hBase + 13) * 0.14) : (0.60 + seededRand(hBase + 29) * 0.14));
+                const sign = seededRand(hBase + k * 41 + 3) > 0.5 ? 1 : -1;
+                const mag = Math.min(L * 0.08, 3.0 + seededRand(hBase + k * 59 + 11) * 5.0); // 3-8px!
+                const kx = Math.max(1, Math.min(w - 1, pA[0] + dx * t + ux * sign * mag));
+                const ky = Math.max(1, Math.min(h - 1, pA[1] + dy * t + uy * sign * mag));
+                kinks.push([kx, ky]);
+              }
+            }
+            sharedEdgeMap.set(pairKey, {
+              id: sharedEdgeMap.size,
+              pairKey,
+              ka: forward ? ka : kb,
+              kb: forward ? kb : ka,
+              canonA: pA,
+              canonB: pB,
+              kinks,
+              canonPts: [pA, ...kinks, pB],
+              border,
+              len: L,
+            });
+          }
+          const rec = sharedEdgeMap.get(pairKey);
+          return {
+            rec,
+            pts: forward ? rec.canonPts : rec.canonPts.slice().reverse(),
+          };
+        }
+
+        // Build final interlocking jagged shard polygons (100.000% viewport coverage, zero gaps!)
+        const shards = [];
+        let sid = 0;
+        rawCells.forEach((cell) => {
+          const jaggedVerts = [];
+          for (let i = 0; i < cell.length; i++) {
+            const a = cell[i];
+            const b = cell[(i + 1) % cell.length];
+            if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1.5) continue;
+            const { pts } = getOrCreateSharedEdge(a, b);
+            for (let m = 0; m < pts.length - 1; m++) {
+              jaggedVerts.push(pts[m]);
             }
           }
+          if (jaggedVerts.length < 3) return;
+          const { area, cx, cy } = polygonMetrics(jaggedVerts);
+          if (area < 90) return;
+
+          shards.push({
+            id: sid++,
+            vertices: jaggedVerts,
+            cx,
+            cy,
+            area,
+            localVertices: jaggedVerts.map(([x, y]) => [x - cx, y - cy]),
+            glintAngle: (seededRand(sid * 53 + 9) - 0.5) * Math.PI,
+            edgeTint: seededRand(sid * 29 + 3),
+            tiltDir: sid % 2 === 0 ? 1 : -1,
+            status: "intact", // "intact" | "falling" | "gone"
+            fallStart: 0,
+            vx: 0,
+            vy: 0,
+            gravity: 740,
+            vRot: 0,
+            vTilt: 0,
+          });
         });
 
-        const allEdges = Array.from(edgeMap.values());
-        const cardEdges = allEdges.filter((e) => e.isCardEdge);
-        const outerEdges = allEdges.filter((e) => !e.isCardEdge);
+        // Build S1 Internal Card Cracks (drawn ONLY inside strict card silhouette clip!)
+        const interiorEdges = Array.from(sharedEdgeMap.values()).filter((e) => !e.border);
+        const pointInsideCard = (pt, pad) =>
+          pt[0] >= cL - pad && pt[0] <= cR + pad && pt[1] >= cT - pad && pt[1] <= cB + pad;
 
-        // 5A. Tahap 1 Sequential Ordering for Card Cracks (growing outward from Click 1)
-        cardEdges.forEach((e) => {
-          const da = Math.hypot(e.a[0] - impX, e.a[1] - impY);
-          const db = Math.hypot(e.b[0] - impX, e.b[1] - impY);
-          if (da <= db) {
-            e.from = e.a;
-            e.to = e.b;
-            e._dist = da;
-          } else {
-            e.from = e.b;
-            e.to = e.a;
-            e._dist = db;
+        const segTouchesCard = (e) => {
+          for (let i = 0; i < e.canonPts.length; i++) {
+            if (pointInsideCard(e.canonPts[i], 12)) return true;
           }
-        });
-        cardEdges.sort((u, v) => u._dist - v._dist);
-        const cardCount = Math.max(1, cardEdges.length);
-        cardEdges.forEach((e, idx) => {
-          e.startAt = (idx / cardCount) * 260;
-          e.dur = 115;
+          const mx = (e.canonA[0] + e.canonB[0]) * 0.5;
+          const my = (e.canonA[1] + e.canonB[1]) * 0.5;
+          return pointInsideCard([mx, my], 12);
+        };
+
+        const s1CardCracks = [];
+        // 1. Direct organic fracture fractures starting right at Click 1 (impX, impY) inside the card!
+        const clickRayCount = 7;
+        for (let i = 0; i < clickRayCount; i++) {
+          const a = (Math.PI * 2 * i) / clickRayCount + (seededRand(salt * 13 + i * 29) - 0.5) * 0.36;
+          const dx = Math.cos(a), dy = Math.sin(a);
+          const L = Math.max(cW, cH) * 0.92;
+          const mid1 = [
+            impX + dx * (L * 0.24) + (-dy) * ((seededRand(i * 19 + salt) - 0.5) * 14),
+            impY + dy * (L * 0.24) + (dx) * ((seededRand(i * 19 + salt) - 0.5) * 14),
+          ];
+          const mid2 = [
+            impX + dx * (L * 0.58) + (-dy) * ((seededRand(i * 43 + salt) - 0.5) * 18),
+            impY + dy * (L * 0.58) + (dx) * ((seededRand(i * 43 + salt) - 0.5) * 18),
+          ];
+          const tip = [impX + dx * L, impY + dy * L];
+          s1CardCracks.push({
+            id: 10000 + i,
+            pts: [[impX, impY], mid1, mid2, tip],
+            startAt: i * 48,
+            dur: 420 + seededRand(i * 31) * 140,
+            isPrimaryCard: true,
+          });
+        }
+
+        // 2. Plus internal Voronoi edges touching the card (clipped cleanly to card silhouette during S1 & S2!)
+        const touchingEdges = interiorEdges.filter(segTouchesCard);
+        touchingEdges.forEach((e, idx) => {
+          const da = Math.hypot(e.canonA[0] - impX, e.canonA[1] - impY);
+          const db = Math.hypot(e.canonB[0] - impX, e.canonB[1] - impY);
+          const pts = da <= db ? e.canonPts : e.canonPts.slice().reverse();
+          s1CardCracks.push({
+            id: e.id,
+            pts,
+            startAt: 160 + (idx / Math.max(1, touchingEdges.length)) * 340,
+            dur: 320,
+            isPrimaryCard: false,
+          });
         });
 
-        // 5B. Tahap 2 Sequential BFS Branching Order for Outer Cracks (one segment at a time!)
+        // Build S3 Slow Screen Creep (BFS-ordered outward from card vertices -> entire screen over 2850ms!)
         const adj = new Map();
-        function addAdj(k, edge) {
-          if (!adj.has(k)) adj.set(k, []);
-          adj.get(k).push(edge);
+        function addAdj(vk, rec) {
+          if (!adj.has(vk)) adj.set(vk, []);
+          adj.get(vk).push(rec);
         }
-        outerEdges.forEach((e) => {
+        interiorEdges.forEach((e) => {
           addAdj(e.ka, e);
           addAdj(e.kb, e);
         });
 
-        const cardVertices = new Set();
-        cardEdges.forEach((e) => {
-          cardVertices.add(e.ka);
-          cardVertices.add(e.kb);
-        });
-
-        const visitedEdge = new Set();
         const visitedVert = new Set();
-        const orderedOuter = [];
+        const visitedEdge = new Set();
         const queue = [];
 
-        cardVertices.forEach((vk) => {
-          if (adj.has(vk)) {
-            visitedVert.add(vk);
-            queue.push({ vk, depth: 0 });
+        // Seed BFS from every Voronoi vertex inside/touching the active card
+        interiorEdges.forEach((e) => {
+          if (pointInsideCard(e.canonA, 18) && !visitedVert.has(e.ka)) {
+            visitedVert.add(e.ka);
+            queue.push({ vk: e.ka, depth: 0 });
+          }
+          if (pointInsideCard(e.canonB, 18) && !visitedVert.has(e.kb)) {
+            visitedVert.add(e.kb);
+            queue.push({ vk: e.kb, depth: 0 });
           }
         });
 
-        // Fallback seed in case viewport is unusually narrow
-        if (queue.length === 0 && outerEdges.length > 0) {
-          let bestE = outerEdges[0];
-          let bestD = Infinity;
-          outerEdges.forEach((e) => {
-            const d = Math.hypot(e.mx - impX, e.my - impY);
-            if (d < bestD) { bestD = d; bestE = e; }
+        if (queue.length === 0 && interiorEdges.length > 0) {
+          let best = interiorEdges[0], bd = Infinity;
+          interiorEdges.forEach((e) => {
+            const d = Math.hypot(e.canonA[0] - cardCX, e.canonA[1] - cardCY);
+            if (d < bd) { bd = d; best = e; }
           });
-          visitedVert.add(bestE.ka);
-          queue.push({ vk: bestE.ka, depth: 0 });
+          visitedVert.add(best.ka);
+          queue.push({ vk: best.ka, depth: 0 });
         }
 
+        // S3 Outer Edges: ONLY edges that extend outside the active card (edges strictly inside card are already drawn in S1!)
+        const isStrictlyInsideCard = (rec) =>
+          pointInsideCard(rec.canonA, -4) && pointInsideCard(rec.canonB, -4);
+
+        const s3OuterEdges = [];
         let qHead = 0;
         while (qHead < queue.length) {
           const { vk, depth } = queue[qHead++];
           const inc = (adj.get(vk) || []).slice();
-          // Deterministic branch order so cracks visibly snake around cleanly
           inc.sort((u, v) => seededRand(u.id * 17 + depth) - seededRand(v.id * 17 + depth));
           for (let i = 0; i < inc.length; i++) {
-            const e = inc[i];
-            if (visitedEdge.has(e.id)) continue;
-            visitedEdge.add(e.id);
-            const nextVk = e.ka === vk ? e.kb : e.ka;
-            e.from = e.ka === vk ? e.a : e.b;
-            e.to = e.ka === vk ? e.b : e.a;
-            e._depth = depth;
-            orderedOuter.push(e);
+            const rec = inc[i];
+            if (visitedEdge.has(rec.id)) continue;
+            visitedEdge.add(rec.id);
+            const fromA = rec.ka === vk;
+            const nextVk = fromA ? rec.kb : rec.ka;
+            const pts = fromA ? rec.canonPts : rec.canonPts.slice().reverse();
+            if (!isStrictlyInsideCard(rec)) {
+              s3OuterEdges.push({
+                id: rec.id,
+                pts,
+                depth,
+                startAt: 0,
+                dur: 340,
+              });
+            }
             if (!visitedVert.has(nextVk)) {
               visitedVert.add(nextVk);
               queue.push({ vk: nextVk, depth: depth + 1 });
@@ -1762,217 +1880,150 @@
           }
         }
 
-        // Catch any remaining disconnected edge by distance from card center
-        const cardCX = (cL + cR) * 0.5;
-        const cardCY = (cT + cB) * 0.5;
-        outerEdges.forEach((e) => {
-          if (!visitedEdge.has(e.id)) {
-            const da = Math.hypot(e.a[0] - cardCX, e.a[1] - cardCY);
-            const db = Math.hypot(e.b[0] - cardCX, e.b[1] - cardCY);
-            e.from = da <= db ? e.a : e.b;
-            e.to = da <= db ? e.b : e.a;
-            e._depth = 99;
-            orderedOuter.push(e);
+        // Catch any outer edge not reached by BFS
+        interiorEdges.forEach((rec) => {
+          if (!visitedEdge.has(rec.id) && !isStrictlyInsideCard(rec)) {
+            const da = Math.hypot(rec.canonA[0] - cardCX, rec.canonA[1] - cardCY);
+            const db = Math.hypot(rec.canonB[0] - cardCX, rec.canonB[1] - cardCY);
+            s3OuterEdges.push({
+              id: rec.id,
+              pts: da <= db ? rec.canonPts : rec.canonPts.slice().reverse(),
+              depth: 99,
+              startAt: 0,
+              dur: 340,
+            });
           }
         });
 
-        // Schedule sequential one-by-one crack propagation over ~1150ms (900-1300ms target!)
-        const outerCount = Math.max(1, orderedOuter.length);
-        orderedOuter.forEach((e, idx) => {
-          const frac = idx / outerCount;
-          e.startAt = frac * 1010;
-          e.dur = 140;
+        // Slow dramatic staggered sequential creep over ~2850ms (2500-3200ms target! Each edge 280-420ms!)
+        const S3_TOTAL_MS = 2850;
+        const nOut = Math.max(1, s3OuterEdges.length);
+        s3OuterEdges.forEach((e, idx) => {
+          const frac = idx / nOut;
+          e.dur = Math.round(280 + seededRand(e.id * 43 + 7) * 140); // 280..420ms
+          e.startAt = Math.round(frac * (S3_TOTAL_MS - e.dur));
         });
 
         return {
           shards,
-          cardEdges,
-          outerEdges: orderedOuter,
-          allEdges,
+          s1CardCracks,
+          s3OuterEdges,
+          s3TotalMs: S3_TOTAL_MS,
           impX,
           impY,
           cardBox: { left: cL, top: cT, width: cW, height: cH },
         };
       }
 
-      // Draw a single Voronoi glass crack segment growing from edge.from -> edge.to with progress p in [0..1]
-      // Aligns sub-pixel 1:1 with Voronoi polygon shard boundaries in Tahap 4 & 5 (zero jump at handoff!)
-      function drawCrackSegment(ctx, edge, p, theme, accentRgb) {
+      // Draw a jagged polyline progressively from 0 -> p in [0..1]
+      function traceJaggedPolylineProgress(ctx, pts, p, ox, oy) {
+        if (p <= 0 || pts.length < 2) return null;
+        const segLens = [];
+        let total = 0;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const L = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+          segLens.push(L);
+          total += L;
+        }
+        let remain = total * Math.min(1, p);
+        let tip = pts[0];
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0] + ox, pts[0][1] + oy);
+        for (let i = 0; i < segLens.length; i++) {
+          const L = segLens[i];
+          if (remain >= L) {
+            tip = pts[i + 1];
+            ctx.lineTo(tip[0] + ox, tip[1] + oy);
+            remain -= L;
+          } else {
+            const f = L > 0 ? remain / L : 0;
+            tip = [
+              pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f,
+              pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f,
+            ];
+            ctx.lineTo(tip[0] + ox, tip[1] + oy);
+            break;
+          }
+        }
+        return tip;
+      }
+
+      function drawJaggedCrackEdge(ctx, edge, p, accentRgb, heavy) {
         if (p <= 0) return;
         const clamped = Math.min(1, p);
-        const fx = edge.from[0], fy = edge.from[1];
-        const tx = fx + (edge.to[0] - fx) * clamped;
-        const ty = fy + (edge.to[1] - fy) * clamped;
 
-        function tracePath(ox, oy) {
-          ctx.beginPath();
-          ctx.moveTo(fx + ox, fy + oy);
-          ctx.lineTo(tx + ox, ty + oy);
-        }
-
-        // 1. Dark glass fracture depth shadow
-        tracePath(-1.0, 1.3);
-        ctx.strokeStyle = "rgba(4, 7, 13, 0.78)";
-        ctx.lineWidth = edge.isCardEdge ? 3.1 : 2.6;
+        // 1. Deep glass fracture crevice shadow
+        traceJaggedPolylineProgress(ctx, edge.pts, clamped, -1.0, 1.3);
+        ctx.strokeStyle = "rgba(4, 7, 13, 0.80)";
+        ctx.lineWidth = heavy ? 3.2 : 2.6;
         ctx.stroke();
 
-        // 2. Pale slate-blue glass refraction edge (#94A3B8)
-        tracePath(1.1, 0.7);
+        // 2. Ice-slate bevel (#94A3B8)
+        traceJaggedPolylineProgress(ctx, edge.pts, clamped, 1.1, 0.7);
         ctx.strokeStyle = "rgba(186, 202, 222, 0.76)";
         ctx.lineWidth = 1.4;
         ctx.stroke();
 
-        // 3. Sharp ivory glass fissure core (#E6ECF5)
-        tracePath(0, 0);
-        ctx.strokeStyle = "rgba(238, 244, 252, 0.95)";
-        ctx.lineWidth = edge.isCardEdge ? 1.95 : 1.55;
+        // 3. Sharp ivory glass fracture core (#E6ECF5)
+        const tip = traceJaggedPolylineProgress(ctx, edge.pts, clamped, 0, 0);
+        ctx.strokeStyle = "rgba(240, 245, 252, 0.96)";
+        ctx.lineWidth = heavy ? 2.0 : 1.55;
         ctx.stroke();
 
-        // 4. Delicate model-theme accent hairline on select inner cracks (matte, zero neon!)
+        // 4. Subtle card-theme matte accent hairline on select cracks
         if (edge.id % 4 === 0) {
-          tracePath(0, 0);
+          traceJaggedPolylineProgress(ctx, edge.pts, clamped, 0, 0);
           ctx.strokeStyle = `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, 0.36)`;
           ctx.lineWidth = 1.0;
           ctx.stroke();
         }
 
-        // 5. Crisp advancing fracture tip glint while actively propagating
-        if (clamped > 0.05 && clamped < 0.98) {
+        // 5. Crisp advancing glass tip glint while actively creeping
+        if (tip && clamped > 0.04 && clamped < 0.98) {
           ctx.beginPath();
-          ctx.arc(tx, ty, 2.2, 0, Math.PI * 2);
-          ctx.fillStyle = "rgba(248, 250, 255, 0.92)";
+          ctx.arc(tip[0], tip[1], 2.3, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(248, 250, 255, 0.94)";
           ctx.fill();
         }
       }
 
-      function drawVoronoiCracksSequential(ctx, mesh, cardElapsedMs, outerElapsedMs, theme, pausePulse) {
+      // Draw ONLY S1 cracks strictly clipped inside the exact active card silhouette!
+      function drawS1CardCracksClipped(ctx, mesh, s1ElapsedMs, theme, dpr) {
         const accentRgb = hexToRgb(theme.border);
-        ctx.save();
+        applyStrictCardClip(ctx, mesh.cardBox, dpr);
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
 
-        // Draw card cracks sequentially (Tahap 1)
-        mesh.cardEdges.forEach((e) => {
-          const p = (cardElapsedMs - e.startAt) / e.dur;
-          if (p > 0) drawCrackSegment(ctx, e, easeOutCubic(Math.min(1, p)), theme, accentRgb);
+        mesh.s1CardCracks.forEach((edge) => {
+          const rawP = (s1ElapsedMs - edge.startAt) / edge.dur;
+          if (rawP > 0) {
+            drawJaggedCrackEdge(ctx, edge, easeOutCubic(Math.min(1, rawP)), accentRgb, edge.isPrimaryCard);
+          }
         });
-
-        // Subtle tension pulse on card boundary vertices during the 900ms dramatic pause
-        if (pausePulse > 0 && outerElapsedMs <= 0) {
-          mesh.cardEdges.forEach((e, idx) => {
-            if (idx % 2 !== 0) return;
-            ctx.beginPath();
-            ctx.arc(e.to[0], e.to[1], 1.6 + pausePulse * 2.0, 0, Math.PI * 2);
-            ctx.fillStyle = `rgba(238, 244, 252, ${(0.25 + pausePulse * 0.45).toFixed(3)})`;
-            ctx.fill();
-          });
-        }
-
-        // Draw outer viewport cracks sequentially one-by-one (Tahap 2)
-        if (outerElapsedMs > 0) {
-          mesh.outerEdges.forEach((e) => {
-            const p = (outerElapsedMs - e.startAt) / e.dur;
-            if (p > 0) drawCrackSegment(ctx, e, easeOutCubic(Math.min(1, p)), theme, accentRgb);
-          });
-        }
-
-        ctx.restore();
-      }
-
-      function assignFallbackCascade(mesh, clickedShard) {
-        const firstIds = new Set([clickedShard.id]);
-        const others = mesh.shards
-          .filter((s) => s.id !== clickedShard.id)
-          .map((s) => ({
-            sh: s,
-            dist: Math.hypot(s.cx - clickedShard.cx, s.cy - clickedShard.cy),
-          }))
-          .sort((a, b) => a.dist - b.dist);
-
-        if (clickedShard.area < 18000 && others.length > 0) {
-          firstIds.add(others[0].sh.id);
-        }
-
-        const rest = others.filter((o) => !firstIds.has(o.sh.id));
-        const configurePhysics = (sh, releaseAt, rankFrac) => {
-          const dx = sh.cx - clickedShard.cx;
-          const dy = sh.cy - clickedShard.cy;
-          const d = Math.hypot(dx, dy) || 1;
-          sh.releaseAt = releaseAt;
-          const speed = 130 + (1 - rankFrac) * 140 + seededRand(sh.id * 19) * 70;
-          sh.vx = (dx / d) * speed;
-          sh.vy = (dy / d) * speed * 0.45 - 38;
-          sh.gravity = 680 + seededRand(sh.id * 23) * 260;
-          sh.vRot = sh.tiltDir * (0.45 + seededRand(sh.id * 31) * 0.85);
-          sh.vTilt = sh.tiltDir * (0.9 + seededRand(sh.id * 41) * 0.9);
-        };
-
-        mesh.shards.forEach((sh) => {
-          if (firstIds.has(sh.id)) configurePhysics(sh, 0, 0);
-        });
-        rest.forEach((entry, idx) => {
-          const waveIdx = Math.floor(idx / 3);
-          const inWave = (idx % 3) * 28;
-          configurePhysics(entry.sh, 1000 + waveIdx * 130 + inWave, idx / Math.max(1, rest.length));
-        });
-        const maxWave = Math.floor(Math.max(0, rest.length - 1) / 3);
-        return 1000 + maxWave * 130 + 680;
-      }
-
-      function drawFallbackShard(ctx, sh, snap, vw, vh, dx, dy, rot, tilt, alpha, isFalling, isHovered, accentRgb) {
-        if (alpha <= 0.005) return;
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.translate(sh.cx + dx, sh.cy + dy);
-        ctx.rotate(rot);
-        if (isFalling && tilt) {
-          ctx.scale(Math.max(0.45, Math.cos(tilt * 0.45)), Math.max(0.55, Math.cos(tilt * 0.35)));
-        } else if (isHovered) {
-          ctx.scale(1.016, 1.016);
-        }
-
-        if (isFalling || isHovered) {
-          ctx.beginPath();
-          sh.localPoly.forEach(([px, py], k) => {
-            if (k === 0) ctx.moveTo(px + 3, py + (isFalling ? 9 : 5));
-            else ctx.lineTo(px + 3, py + (isFalling ? 9 : 5));
-          });
-          ctx.closePath();
-          ctx.fillStyle = isFalling ? "rgba(0,0,0,0.42)" : "rgba(0,0,0,0.28)";
-          ctx.fill();
-        }
 
         ctx.beginPath();
-        sh.localPoly.forEach(([px, py], k) => {
-          if (k === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        });
-        ctx.closePath();
+        ctx.arc(mesh.impX, mesh.impY, 4.2, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(246, 249, 255, 0.96)";
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // Draw S3 slow sequential screen-wide Voronoi cracks creeping outward from card
+      function drawS3OuterCreep(ctx, mesh, s3ElapsedMs, theme, dpr) {
+        const accentRgb = hexToRgb(theme.border);
+        // Keep S1 card cracks cleanly visible inside card
+        drawS1CardCracksClipped(ctx, mesh, 9999, theme, dpr);
 
         ctx.save();
-        ctx.clip();
-        ctx.drawImage(snap, 0, 0, snap.width, snap.height, -sh.cx, -sh.cy, vw, vh);
-        if (isFalling || isHovered) {
-          const sheen = ctx.createLinearGradient(-90, -90, 90, 90);
-          sheen.addColorStop(0, "rgba(255,255,255,0)");
-          sheen.addColorStop(0.5, isFalling ? "rgba(240,246,255,0.26)" : "rgba(240,246,255,0.12)");
-          sheen.addColorStop(1, "rgba(255,255,255,0)");
-          ctx.fillStyle = sheen;
-          ctx.fillRect(-400, -400, 800, 800);
-        }
-        ctx.restore();
-
-        ctx.strokeStyle = isHovered
-          ? `rgba(248, 250, 255, 0.96)`
-          : (isFalling ? "rgba(241, 245, 249, 0.94)" : "rgba(226, 234, 245, 0.80)");
-        ctx.lineWidth = isHovered ? 2.2 : (isFalling ? 1.85 : 1.3);
-        ctx.stroke();
-
-        if (isHovered) {
-          ctx.strokeStyle = `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, 0.58)`;
-          ctx.lineWidth = 1.2;
-          ctx.stroke();
-        }
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        mesh.s3OuterEdges.forEach((edge) => {
+          const rawP = (s3ElapsedMs - edge.startAt) / edge.dur;
+          if (rawP > 0) {
+            drawJaggedCrackEdge(ctx, edge, easeOutCubic(Math.min(1, rawP)), accentRgb, false);
+          }
+        });
         ctx.restore();
       }
 
@@ -1985,16 +2036,20 @@
         const eventId = Date.now() + "_" + Math.random().toString(36).slice(2, 8);
 
         if (host) {
-          launchPersistentVoronoiCrack(host, cardEl, model, theme, clickEvt, eventId, reducedMotion);
+          launchPrimaryFSMTransition(host, cardEl, model, theme, clickEvt, eventId, reducedMotion);
         } else {
-          launchFallbackVoronoiCrack(cardEl, model, theme, clickEvt, eventId, reducedMotion);
+          launchFallbackFSMTransition(cardEl, model, theme, clickEvt, eventId, reducedMotion);
         }
       }
 
       // =====================================================================
-      // PRIMARY MODE (TAHAP 1 -> JEDA 900ms -> TAHAP 2 SEQUENTIAL VORONOI -> TAHAP 3 HANDOFF):
+      // PRIMARY MODE (Strict 7-State FSM):
+      //   S1_CARD_CRACK_ONLY (820ms, strict card clip, 0px leak!)
+      //   -> S2_DRAMATIC_PAUSE (EXACT setTimeout 1500ms!)
+      //   -> S3_SLOW_SCREEN_CREEP (2850ms slow sequential BFS creep; hands off seamlessly
+      //      to live crack_handoff component mounted on the newly rendered feature page!)
       // =====================================================================
-      function launchPersistentVoronoiCrack(host, cardEl, model, theme, clickEvt, eventId, reducedMotion) {
+      function launchPrimaryFSMTransition(host, cardEl, model, theme, clickEvt, eventId, reducedMotion) {
         const { win: pWin, doc: pDoc, frame: frameEl } = host;
 
         try {
@@ -2018,8 +2073,8 @@
         const rawCardY = clickEvt && clickEvt.clientY ? clickEvt.clientY : (cardRect.top + cardRect.height * 0.78);
         const vw = pWin.innerWidth || pDoc.documentElement.clientWidth || 1280;
         const vh = pWin.innerHeight || pDoc.documentElement.clientHeight || 800;
-        const impX = Math.max(cardBoxVP.left + 24, Math.min(cardBoxVP.left + cardBoxVP.width - 24, frameRect.left + rawCardX));
-        const impY = Math.max(cardBoxVP.top + 24, Math.min(cardBoxVP.top + cardBoxVP.height - 24, frameRect.top + rawCardY));
+        const impX = Math.max(cardBoxVP.left + 26, Math.min(cardBoxVP.left + cardBoxVP.width - 26, frameRect.left + rawCardX));
+        const impY = Math.max(cardBoxVP.top + 26, Math.min(cardBoxVP.top + cardBoxVP.height - 26, frameRect.top + rawCardY));
 
         const dpr = Math.min(pWin.devicePixelRatio || 1, 2);
 
@@ -2067,6 +2122,7 @@
           "z-index:999999",
           "overflow:hidden",
           "cursor:progress",
+          "pointer-events:auto",
           "user-select:none",
           "-webkit-tap-highlight-color:transparent",
           "outline:none",
@@ -2116,85 +2172,115 @@
         pDoc.body.appendChild(overlay);
 
         const ctx = canvas.getContext("2d");
-        const seedSalt = Math.floor((Date.now() % 997) + 13);
-        const mesh = buildVoronoiGlassMesh(vw, vh, cardBoxVP, impX, impY, seedSalt);
+        const seedSalt = Math.floor((Date.now() % 997) + 17);
+        const mesh = buildNonUniformVoronoiMesh(vw, vh, cardBoxVP, impX, impY, seedSalt);
 
-        pWin.__ML_STUDIO_CRACK_STATE__ = {
-          eventId: eventId,
-          modelId: model.id,
-          title: model.title,
-          theme: { bg: theme.bg, border: theme.border, cta: theme.cta },
-          vw: vw,
-          vh: vh,
-          dpr: dpr,
-          impX: impX,
-          impY: impY,
-          cardBox: cardBoxVP,
-          seedSalt: seedSalt,
-          reducedMotion: reducedMotion,
-          mesh: mesh,
-          snapshotCanvas: landingSnapshot,
-        };
+        let state = FSM.S1_CARD_CRACK_ONLY;
+        let rafId = null;
+        let handedOff = false;
 
-        // Exact Mandatory Timing:
-        // Tahap 1A: Card crack only (0..380ms)
-        // Tahap 1B: Dramatic pause ~900ms (380..1280ms)
-        // Tahap 2:  Sequential Voronoi branching cracks across entire viewport ~1160ms (1280..2440ms)
-        const T_CARD_END = reducedMotion ? 140 : 380;
-        const T_PAUSE_END = reducedMotion ? 360 : 1280;
-        const T_SPREAD_END = reducedMotion ? 560 : 2440;
-        const tStart = performance.now();
+        const S1_DURATION_MS = reducedMotion ? 180 : 820;   // ~700-900ms strictly inside card!
+        const S2_PAUSE_MS = reducedMotion ? 260 : 1500;     // EXACT 1500ms pause!
+        const S3_DURATION_MS = reducedMotion ? 320 : mesh.s3TotalMs; // 2850ms slow BFS creep!
+        const s1StartTime = pWin.performance.now();
+        let s3StartTime = 0;
 
-        function stepSequentialCracks(now) {
-          const el = now - tStart;
+        function stopLocalLoop() {
+          handedOff = true;
+          if (rafId !== null) {
+            cancelAnimationFrame(rafId);
+            rafId = null;
+          }
+        }
+
+        function enterS2DramaticPause() {
+          if (handedOff) return;
+          state = FSM.S2_DRAMATIC_PAUSE;
+          // Draw final S1 card-only cracks strictly clipped inside the active card (0px leak!)
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, vw, vh);
+          drawS1CardCracksClipped(ctx, mesh, 9999, theme, dpr);
+
+          // Explicit 1500ms dramatic pause before ANY crack leaves the active card!
+          setTimeout(() => {
+            if (!handedOff) enterS3SlowScreenCreep();
+          }, S2_PAUSE_MS);
+        }
+
+        function enterS3SlowScreenCreep() {
+          if (handedOff) return;
+          state = FSM.S3_SLOW_SCREEN_CREEP;
+          s3StartTime = pWin.performance.now();
+
+          // Bake strictly-clipped S1 card cracks onto landingSnapshot so S3 -> S4 -> S5 -> S6
+          // carry the exact card cracks seamlessly onto every card shard with 0px shift!
+          try {
+            const snapCtx = landingSnapshot.getContext("2d");
+            drawS1CardCracksClipped(snapCtx, mesh, 9999, theme, dpr);
+          } catch (_e) {}
+
+          // Save state & trigger Streamlit rerun silently behind the frozen cracked landing snapshot!
+          pWin.__ML_STUDIO_CRACK_STATE__ = {
+            eventId: eventId,
+            modelId: model.id,
+            title: model.title,
+            theme: { bg: theme.bg, border: theme.border, cta: theme.cta },
+            vw: vw,
+            vh: vh,
+            dpr: dpr,
+            impX: impX,
+            impY: impY,
+            cardBox: cardBoxVP,
+            seedSalt: seedSalt,
+            reducedMotion: reducedMotion,
+            mesh: mesh,
+            snapshotCanvas: landingSnapshot,
+            s3StartTime: s3StartTime,
+            s3DurationMs: S3_DURATION_MS,
+            stopCarouselLoop: stopLocalLoop,
+          };
+
+          // Emit open_model NOW so Streamlit renders the live next interface silently during S3!
+          emitOpenModel(model.id, eventId);
+          rafId = requestAnimationFrame(loopS3);
+        }
+
+        function loopS1(nowParent) {
+          if (handedOff || state !== FSM.S1_CARD_CRACK_ONLY) return;
+          const el = pWin.performance.now() - s1StartTime;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, vw, vh);
 
-          if (el < T_CARD_END) {
-            // TAHAP 1A: Sequential irregular cracks strictly inside the clicked card
-            const cardEl = reducedMotion ? 999 : el;
-            if (!reducedMotion && el < 260) {
-              const rp = el / 260;
-              ctx.beginPath();
-              ctx.arc(impX, impY, 10 + rp * 60, 0, Math.PI * 2);
-              ctx.strokeStyle = `rgba(235, 242, 252, ${(1 - rp) * 0.52})`;
-              ctx.lineWidth = 1.8;
-              ctx.stroke();
-            }
-            drawVoronoiCracksSequential(ctx, mesh, cardEl, 0, theme, 0);
-          } else if (el < T_PAUSE_END) {
-            // TAHAP 1B: Dramatic 900ms pause right on the cracked card before outer cracks begin!
-            const pauseFrac = (el - T_CARD_END) / Math.max(1, T_PAUSE_END - T_CARD_END);
-            const pulse = Math.sin(pauseFrac * Math.PI * 2) * 0.5 + 0.5;
-            drawVoronoiCracksSequential(ctx, mesh, 9999, 0, theme, pulse);
-          } else if (el < T_SPREAD_END) {
-            // TAHAP 2: Staggered sequential Voronoi crack propagation one segment at a time!
-            const outerEl = reducedMotion ? 9999 : (el - T_PAUSE_END);
-            drawVoronoiCracksSequential(ctx, mesh, 9999, outerEl, theme, 0);
-          } else {
-            // TAHAP 3: Lock 1:1 frozen snapshot of current landing UI + full Voronoi cracks,
-            // then silently trigger Streamlit to prepare the next feature page BEHIND the glass!
-            ctx.drawImage(landingSnapshot, 0, 0, landingSnapshot.width, landingSnapshot.height, 0, 0, vw, vh);
-            drawVoronoiCracksSequential(ctx, mesh, 9999, 9999, theme, 0);
+          // Strictly clipped inside active card silhouette (0 pixels allowed outside!)
+          drawS1CardCracksClipped(ctx, mesh, reducedMotion ? 9999 : el, theme, dpr);
 
-            promptPill.style.opacity = "1";
-            promptPill.style.transform = "translate(-50%, 0)";
-
-            emitOpenModel(model.id, eventId);
+          if (el >= S1_DURATION_MS) {
+            enterS2DramaticPause();
             return;
           }
-
-          requestAnimationFrame(stepSequentialCracks);
+          rafId = requestAnimationFrame(loopS1);
         }
 
-        requestAnimationFrame(stepSequentialCracks);
+        function loopS3() {
+          if (handedOff || state !== FSM.S3_SLOW_SCREEN_CREEP) return;
+          const s3El = pWin.performance.now() - s3StartTime;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, vw, vh);
+          ctx.drawImage(landingSnapshot, 0, 0, landingSnapshot.width, landingSnapshot.height, 0, 0, vw, vh);
+          drawS3OuterCreep(ctx, mesh, reducedMotion ? 9999 : s3El, theme, dpr);
+
+          if (s3El < S3_DURATION_MS) {
+            rafId = requestAnimationFrame(loopS3);
+          }
+        }
+
+        rafId = requestAnimationFrame(loopS1);
       }
 
       // =====================================================================
-      // FALLBACK MODE (If parent DOM access is restricted)
-      // Preserves Voronoi Card Crack -> 900ms Pause -> Sequential Spread -> Hover/Click Shard -> 1s Hold -> Cascade
+      // FALLBACK MODE (Strict cross-origin sandbox — full 7-State FSM inside stage)
       // =====================================================================
-      function launchFallbackVoronoiCrack(cardEl, model, theme, clickEvt, eventId, reducedMotion) {
+      function launchFallbackFSMTransition(cardEl, model, theme, clickEvt, eventId, reducedMotion) {
         const stageRect = stageShell.getBoundingClientRect();
         const cardRect = cardEl.getBoundingClientRect();
         const w = stageRect.width;
@@ -2221,7 +2307,8 @@
 
         if (!reducedMotion) cardEl.classList.add("card-shaking");
 
-        const mesh = buildVoronoiGlassMesh(w, h, cardBox, impX, impY, Math.floor((Date.now() % 997) + 13));
+        const mesh = buildNonUniformVoronoiMesh(w, h, cardBox, impX, impY, Math.floor((Date.now() % 997) + 17));
+        const shards = mesh.shards;
 
         const pill = document.createElement("div");
         pill.style.cssText = [
@@ -2233,114 +2320,179 @@
         pill.textContent = "Klik bagian kaca mana saja untuk memecahkannya duluan";
         stageShell.appendChild(pill);
 
-        let phase = "p1";
+        let state = FSM.S1_CARD_CRACK_ONLY;
         let hoveredId = -1;
-        let click2At = 0;
-        let totalCascadeMs = 2400;
-        const t0 = performance.now();
-        const T_CARD = reducedMotion ? 140 : 380;
-        const T_PAUSE = reducedMotion ? 340 : 1280;
-        const T_FULL = reducedMotion ? 520 : 2440;
+        let stateStart = performance.now();
+        let cascadeTimers = [];
 
-        function findShardAt(px, py) {
-          for (let i = 0; i < mesh.shards.length; i++) {
-            if (pointInPolygon(px, py, mesh.shards[i].poly)) return mesh.shards[i];
+        const S1_MS = reducedMotion ? 180 : 820;
+        const S2_MS = reducedMotion ? 260 : 1500;
+        const S3_MS = reducedMotion ? 320 : mesh.s3TotalMs;
+        const FALL_MS = 680;
+
+        function findShard(px, py) {
+          for (let i = 0; i < shards.length; i++) {
+            if (shards[i].status === "intact" && pointInPolygon(px, py, shards[i].vertices)) return shards[i];
           }
-          let best = mesh.shards[0], bd = Infinity;
-          mesh.shards.forEach((s) => {
+          let best = null, bd = Infinity;
+          shards.forEach((s) => {
+            if (s.status !== "intact") return;
             const d = Math.hypot(s.cx - px, s.cy - py);
             if (d < bd) { bd = d; best = s; }
           });
           return best;
         }
 
-        function triggerShardBreak(px, py) {
-          if (phase !== "p2") return;
-          phase = "p3";
-          click2At = performance.now();
+        function dropShard(sh, refX, refY, isFirst) {
+          const dx = sh.cx - refX, dy = sh.cy - refY;
+          const d = Math.hypot(dx, dy) || 1;
+          sh.status = "falling";
+          sh.fallStart = performance.now();
+          sh.vx = isFirst ? (seededRand(sh.id * 17) - 0.5) * 110 : (dx / d) * 180;
+          sh.vy = isFirst ? -55 : (dy / d) * 80 - 30;
+          sh.gravity = 720 + seededRand(sh.id * 23) * 240;
+          sh.vRot = sh.tiltDir * (0.5 + seededRand(sh.id * 31) * 0.8);
+        }
+
+        function startS5AndS6(px, py) {
+          if (state !== FSM.S4_WAIT_USER_PICK_SHARD) return;
+          const chosen = findShard(px, py);
+          if (!chosen) return;
+          state = FSM.S5_SINGLE_SHARD_BREAK_AND_WAIT;
+          hoveredId = -1;
           pill.style.opacity = "0";
           shatterCanvas.style.cursor = "default";
-          const chosen = findShardAt(px, py);
-          if (!reducedMotion && chosen) {
-            totalCascadeMs = assignFallbackCascade(mesh, chosen);
-          } else {
-            totalCascadeMs = 280;
+
+          if (reducedMotion) {
+            state = FSM.DONE;
+            finishFallback();
+            return;
           }
+
+          // S5: Break ONLY 1 chosen shard and hold EXACTLY 1000ms!
+          dropShard(chosen, chosen.cx, chosen.cy, true);
+          const tHold = setTimeout(() => {
+            state = FSM.S6_SLOW_CASCADE_SHATTER;
+            const rest = shards
+              .filter((s) => s.status === "intact")
+              .sort((a, b) => Math.hypot(a.cx - chosen.cx, a.cy - chosen.cy) - Math.hypot(b.cx - chosen.cx, b.cy - chosen.cy));
+            let cursor = 0, step = 0;
+            while (cursor < rest.length) {
+              const take = (step % 2 === 0) ? 1 : 2;
+              const batch = rest.slice(cursor, cursor + take);
+              cursor += take;
+              const delay = step * 130;
+              step++;
+              cascadeTimers.push(setTimeout(() => {
+                batch.forEach((s) => dropShard(s, chosen.cx, chosen.cy, false));
+              }, delay));
+            }
+          }, 1000);
+          cascadeTimers.push(tHold);
+        }
+
+        function finishFallback() {
+          cascadeTimers.forEach((t) => clearTimeout(t));
+          shatterCanvas.removeEventListener("mousemove", onMove);
+          shatterCanvas.removeEventListener("click", onClick);
+          window.removeEventListener("keydown", onKey);
+          pill.remove();
+          shatterCanvas.style.display = "none";
+          shatterCanvas.style.pointerEvents = "none";
+          emitOpenModel(model.id, eventId);
         }
 
         function onMove(evt) {
-          if (phase !== "p2") return;
+          if (state !== FSM.S4_WAIT_USER_PICK_SHARD) return;
           const r = shatterCanvas.getBoundingClientRect();
-          const s = findShardAt(evt.clientX - r.left, evt.clientY - r.top);
+          const s = findShard(evt.clientX - r.left, evt.clientY - r.top);
           hoveredId = s ? s.id : -1;
         }
         function onClick(evt) {
-          if (phase !== "p2") return;
+          if (state !== FSM.S4_WAIT_USER_PICK_SHARD) return;
           const r = shatterCanvas.getBoundingClientRect();
-          triggerShardBreak(evt.clientX - r.left, evt.clientY - r.top);
+          startS5AndS6(evt.clientX - r.left, evt.clientY - r.top);
         }
         function onKey(evt) {
-          if (phase === "p2" && (evt.key === "Enter" || evt.key === " ")) {
+          if (state === FSM.S4_WAIT_USER_PICK_SHARD && (evt.key === "Enter" || evt.key === " ")) {
             evt.preventDefault();
-            triggerShardBreak(w * 0.5, h * 0.5);
+            startS5AndS6(w * 0.5, h * 0.5);
           }
         }
-        shatterCanvas.addEventListener("pointermove", onMove);
+        shatterCanvas.addEventListener("mousemove", onMove);
         shatterCanvas.addEventListener("click", onClick);
         window.addEventListener("keydown", onKey);
+
+        function drawFBShard(sh, dx, dy, rot, alpha, isFalling, isHovered) {
+          if (alpha <= 0.005) return;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(sh.cx + dx, sh.cy + dy);
+          ctx.rotate(rot);
+          if (isHovered) ctx.scale(1.016, 1.016);
+          ctx.beginPath();
+          sh.localVertices.forEach(([px, py], k) => { if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); });
+          ctx.closePath();
+          ctx.save();
+          ctx.clip();
+          ctx.drawImage(stageSnap, 0, 0, stageSnap.width, stageSnap.height, -sh.cx, -sh.cy, w, h);
+          ctx.restore();
+          ctx.strokeStyle = isHovered ? "rgba(248,250,255,0.96)" : "rgba(226,234,245,0.82)";
+          ctx.lineWidth = isHovered ? 2.2 : 1.4;
+          ctx.stroke();
+          ctx.restore();
+        }
 
         function tick(now) {
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, w, h);
 
-          if (phase === "p1") {
-            const el = now - t0;
-            if (el < T_CARD) {
-              drawVoronoiCracksSequential(ctx, mesh, reducedMotion ? 9999 : el, 0, theme, 0);
-            } else if (el < T_PAUSE) {
-              const pf = (el - T_CARD) / Math.max(1, T_PAUSE - T_CARD);
-              drawVoronoiCracksSequential(ctx, mesh, 9999, 0, theme, Math.sin(pf * Math.PI * 2) * 0.5 + 0.5);
-            } else if (el < T_FULL) {
-              drawVoronoiCracksSequential(ctx, mesh, 9999, reducedMotion ? 9999 : (el - T_PAUSE), theme, 0);
-            } else {
-              phase = "p2";
+          if (state === FSM.S1_CARD_CRACK_ONLY) {
+            const el = now - stateStart;
+            drawS1CardCracksClipped(ctx, mesh, reducedMotion ? 9999 : el, theme, dpr);
+            if (el >= S1_MS) {
+              state = FSM.S2_DRAMATIC_PAUSE;
+              setTimeout(() => {
+                state = FSM.S3_SLOW_SCREEN_CREEP;
+                stateStart = performance.now();
+              }, S2_MS);
+            }
+          } else if (state === FSM.S2_DRAMATIC_PAUSE) {
+            drawS1CardCracksClipped(ctx, mesh, 9999, theme, dpr);
+          } else if (state === FSM.S3_SLOW_SCREEN_CREEP) {
+            const el = now - stateStart;
+            ctx.drawImage(stageSnap, 0, 0, stageSnap.width, stageSnap.height, 0, 0, w, h);
+            drawS3OuterCreep(ctx, mesh, reducedMotion ? 9999 : el, theme, dpr);
+            if (el >= S3_MS) {
+              state = FSM.S4_WAIT_USER_PICK_SHARD;
               shatterCanvas.style.cursor = "pointer";
               pill.style.opacity = "1";
             }
-          } else if (phase === "p2") {
-            mesh.shards.forEach((sh) => {
-              if (sh.id !== hoveredId) drawFallbackShard(ctx, sh, stageSnap, w, h, 0, 0, 0, 0, 1, false, false, accentRgb);
+          } else if (state === FSM.S4_WAIT_USER_PICK_SHARD) {
+            shards.forEach((sh) => { if (sh.id !== hoveredId) drawFBShard(sh, 0, 0, 0, 1, false, false); });
+            const hov = shards.find((s) => s.id === hoveredId);
+            if (hov) drawFBShard(hov, 0, -2.5, 0, 1, false, true);
+          } else if (state === FSM.S5_SINGLE_SHARD_BREAK_AND_WAIT || state === FSM.S6_SLOW_CASCADE_SHATTER) {
+            let aliveCount = 0;
+            shards.forEach((sh) => {
+              if (sh.status === "intact") {
+                aliveCount++;
+                drawFBShard(sh, 0, 0, 0, 1, false, false);
+              }
             });
-            const hov = mesh.shards.find((s) => s.id === hoveredId);
-            if (hov) drawFallbackShard(ctx, hov, stageSnap, w, h, 0, -2.5, 0, 0, 1, false, true, accentRgb);
-          } else if (phase === "p3") {
-            const el = now - click2At;
-            if (reducedMotion) {
-              ctx.globalAlpha = Math.max(0, 1 - el / totalCascadeMs);
-              ctx.drawImage(stageSnap, 0, 0, stageSnap.width, stageSnap.height, 0, 0, w, h);
-              drawVoronoiCracksSequential(ctx, mesh, 9999, 9999, theme, 0);
-            } else {
-              mesh.shards.forEach((sh) => {
-                if (el < sh.releaseAt) {
-                  drawFallbackShard(ctx, sh, stageSnap, w, h, 0, 0, 0, 0, 1, false, false, accentRgb);
-                } else {
-                  const lt = el - sh.releaseAt;
-                  if (lt >= 620) return;
-                  const tn = lt / 620;
-                  const ts = lt / 1000;
-                  const alpha = tn < 0.25 ? 1 : Math.max(0, 1 - Math.pow((tn - 0.25) / 0.75, 1.35));
-                  drawFallbackShard(ctx, sh, stageSnap, w, h, sh.vx * ts * 0.65, sh.vy * ts * 0.65 + 0.5 * sh.gravity * ts * ts, sh.vRot * ts, sh.vTilt * ts, alpha, true, false, accentRgb);
-                }
-              });
-            }
-            if (el >= totalCascadeMs) {
-              shatterCanvas.removeEventListener("pointermove", onMove);
-              shatterCanvas.removeEventListener("click", onClick);
-              window.removeEventListener("keydown", onKey);
-              pill.remove();
-              shatterCanvas.style.display = "none";
-              shatterCanvas.style.pointerEvents = "none";
-              emitOpenModel(model.id, eventId);
+            shards.forEach((sh) => {
+              if (sh.status !== "falling") return;
+              const lt = now - sh.fallStart;
+              if (lt >= FALL_MS) { sh.status = "gone"; return; }
+              aliveCount++;
+              const ts = lt / 1000;
+              const tn = lt / FALL_MS;
+              const alpha = tn < 0.28 ? 1 : Math.max(0, 1 - (tn - 0.28) / 0.72);
+              drawFBShard(sh, sh.vx * ts * 0.65, sh.vy * ts * 0.65 + 0.5 * sh.gravity * ts * ts, sh.vRot * ts, alpha, true, false);
+            });
+            if (state === FSM.S6_SLOW_CASCADE_SHATTER && aliveCount === 0) {
+              state = FSM.DONE;
+              finishFallback();
               return;
             }
           }

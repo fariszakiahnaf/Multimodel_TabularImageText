@@ -1477,6 +1477,7 @@ with nav_center_wrap:
                 use_container_width=True,
                 type="primary" if st.session_state.app_view == "summary" else "secondary",
             ):
+                st.session_state.pop("crack_handoff", None)
                 st.session_state.app_view = "summary"
                 st.rerun()
 with nav_right:
@@ -1618,10 +1619,10 @@ elif st.session_state.app_view == "feature":
     card = MODEL_CARDS[active_key]
     subtab = st.session_state.feature_subtab
 
-    # If arriving from the 2-click full-screen crack transition, warm up the real model behind the cracks!
-    handoff = st.session_state.pop("crack_handoff", None)
-    if handoff and handoff.get("model_id") == active_key:
-        preload_model_silent(active_key)
+    # Keep crack_handoff active across reruns while on this feature so the component iframe
+    # is NEVER unmounted during S3/S4/S5/S6! Once DONE, client marks eventId completed (0-cost no-op).
+    handoff = st.session_state.get("crack_handoff")
+    active_handoff = handoff if (handoff and handoff.get("model_id") == active_key) else None
 
     bc_left, bc_right = st.columns([3.7, 1.15], vertical_alignment="center")
     with bc_left:
@@ -2918,14 +2919,18 @@ elif st.session_state.app_view == "feature":
                     st.pyplot(fig_imp, use_container_width=True)
                     plt.close(fig_imp)
 
-    # Mount zero-height live handoff controller (runs Phases 2 -> 3 -> 4 on the persistent cracked overlay!)
-    if handoff and handoff.get("model_id") == active_key:
+    # Mount zero-height live handoff controller FIRST so S3/S4/S5/S6 run smoothly at 60 FPS
+    # while the chosen model's @st.cache_resource weights warm up behind the cracked glass!
+    if active_handoff:
         crack_handoff(
-            event_id=str(handoff["event_id"]),
+            event_id=str(active_handoff["event_id"]),
             model_id=active_key,
             title=card["title"],
             border=card["accent"],
             bg=card["bg"],
-            key=f"crack_handoff_{handoff['event_id']}",
+            key=f"crack_handoff_{active_handoff['event_id']}",
             default=None,
         )
+        if not active_handoff.get("preloaded"):
+            preload_model_silent(active_key)
+            active_handoff["preloaded"] = True
