@@ -1022,7 +1022,7 @@
         }
       });
 
-      function drawCardSnapshotCanvas(cardW, cardH, model, theme, dpr) {
+      function drawCardSnapshotCanvas(cardW, cardH, model, theme, dpr, isCenter) {
         const off = document.createElement("canvas");
         off.width = Math.max(1, Math.round(cardW * dpr));
         off.height = Math.max(1, Math.round(cardH * dpr));
@@ -1080,7 +1080,7 @@
         try {
           const illImg = PRELOADED_ILLUS[model.id];
           if (illImg && illImg.complete && illImg.naturalWidth > 0) {
-            c.drawImage(illImg, 76, 48, 156, 120);
+            c.drawImage(illImg, 76, 44, 156, 118);
             drewIllus = true;
           }
         } catch (_e) {
@@ -1088,53 +1088,353 @@
         }
         if (!drewIllus) {
           c.fillStyle = "rgba(255, 255, 255, 0.11)";
-          roundedRectPath(c, 96, 62, 116, 90, 22);
+          roundedRectPath(c, 96, 58, 116, 90, 22);
           c.fill();
           c.fillStyle = theme.ornament;
           c.globalAlpha = 0.72;
           c.beginPath();
-          c.arc(154, 107, 26, 0, Math.PI * 2);
+          c.arc(154, 103, 26, 0, Math.PI * 2);
           c.fill();
           c.globalAlpha = 1;
         }
 
         c.fillStyle = "#F6F7FA";
-        c.font = "600 23px Fraunces, Georgia, serif";
+        c.font = "600 22px Fraunces, Georgia, serif";
         c.textAlign = "center";
-        c.fillText(model.title, 154, 214, 244);
+        c.fillText(model.title, 154, 198, 244);
 
         c.fillStyle = theme.tagColor;
-        c.font = "700 10.5px 'Plus Jakarta Sans', sans-serif";
-        c.fillText(model.tag, 154, 238, 230);
+        c.font = "700 10px 'Plus Jakarta Sans', sans-serif";
+        c.fillText(model.tag, 154, 218, 230);
+
+        if (isCenter && model.hint) {
+          c.fillStyle = "rgba(232, 238, 248, 0.74)";
+          c.font = "400 11px 'Plus Jakarta Sans', sans-serif";
+          const words = String(model.hint).split(" ");
+          const lines = [];
+          let cur = "";
+          words.forEach((w) => {
+            const test = cur ? cur + " " + w : w;
+            if (c.measureText(test).width > 224 && cur) {
+              lines.push(cur);
+              cur = w;
+            } else {
+              cur = test;
+            }
+          });
+          if (cur) lines.push(cur);
+          lines.slice(0, 2).forEach((ln, li) => {
+            c.fillText(ln, 154, 236 + li * 14.5, 234);
+          });
+        }
 
         c.fillStyle = "rgba(8, 12, 20, 0.40)";
         c.strokeStyle = "rgba(255, 255, 255, 0.12)";
         c.lineWidth = 1;
-        roundedRectPath(c, 38, 262, 108, 46, 23); c.fill(); c.stroke();
-        roundedRectPath(c, 162, 262, 108, 46, 23); c.fill(); c.stroke();
-
-        c.fillStyle = "rgba(235, 240, 248, 0.65)";
-        c.font = "700 9px 'Plus Jakarta Sans', sans-serif";
-        c.fillText("AKURASI", 92, 279);
-        c.fillText("UJI", 216, 279);
-        c.fillStyle = "#F4F6FA";
-        c.font = "700 13px 'Plus Jakarta Sans', sans-serif";
-        c.fillText(model.acc, 92, 297);
-        c.fillText(model.input_mode, 216, 297, 94);
+        if (isCenter) {
+          roundedRectPath(c, 38, 274, 108, 44, 22); c.fill(); c.stroke();
+          roundedRectPath(c, 162, 274, 108, 44, 22); c.fill(); c.stroke();
+          c.fillStyle = "rgba(235, 240, 248, 0.65)";
+          c.font = "700 8.5px 'Plus Jakarta Sans', sans-serif";
+          c.fillText("AKURASI", 92, 290);
+          c.fillText("UJI", 216, 290);
+          c.fillStyle = "#F4F6FA";
+          c.font = "700 12.5px 'Plus Jakarta Sans', sans-serif";
+          c.fillText(model.acc, 92, 307);
+          c.fillText(model.input_mode, 216, 307, 94);
+        } else {
+          roundedRectPath(c, 98, 274, 112, 44, 22); c.fill(); c.stroke();
+          c.fillStyle = "rgba(235, 240, 248, 0.65)";
+          c.font = "700 8.5px 'Plus Jakarta Sans', sans-serif";
+          c.fillText("AKURASI", 154, 290);
+          c.fillStyle = "#F4F6FA";
+          c.font = "700 12.5px 'Plus Jakarta Sans', sans-serif";
+          c.fillText(model.acc, 154, 307);
+        }
 
         c.fillStyle = theme.cta;
-        roundedRectPath(c, 70, 336, 168, 41, 20.5);
+        roundedRectPath(c, 70, 340, 168, 40, 20);
         c.fill();
         c.fillStyle = "#FFFFFF";
-        c.font = "700 13.5px 'Plus Jakarta Sans', sans-serif";
-        c.fillText("Buka & Coba →", 154, 361);
+        c.font = "700 13px 'Plus Jakarta Sans', sans-serif";
+        c.fillText(isCenter ? "Buka & Coba →" : "Pilih Model", 154, 365);
+
+        if (!isCenter) {
+          c.fillStyle = "rgba(6, 9, 15, 0.28)";
+          c.fill(outer);
+        }
 
         c.restore();
         return off;
       }
 
       // =====================================================================
-      // 4-PHASE 2-CLICK FULL-VIEWPORT CRACK -> PEEK & WAIT -> PARTIAL SHATTER -> FULL COLLAPSE
+      // 1:1 FULL-VIEWPORT LANDING SNAPSHOT (Used so unbroken glass shards ALWAYS
+      // keep showing the EXACT current landing interface while next UI loads/peeks behind!)
+      // =====================================================================
+      function captureLandingViewportSnapshot(host, vw, vh, dpr) {
+        const ownerDoc = (host && host.doc) ? host.doc : document;
+        const snap = ownerDoc.createElement("canvas");
+        snap.width = Math.max(1, Math.round(vw * dpr));
+        snap.height = Math.max(1, Math.round(vh * dpr));
+        const c = snap.getContext("2d");
+        c.scale(dpr, dpr);
+
+        // 1. Deep ink charcoal-navy matte backdrop + subtle concentric orbit rings
+        c.fillStyle = "#0C1018";
+        c.fillRect(0, 0, vw, vh);
+
+        const fRect = host ? host.frame.getBoundingClientRect() : { left: 0, top: 0, width: vw, height: vh };
+        const offX = host ? fRect.left : 0;
+        const offY = host ? fRect.top : 0;
+
+        const orbCX = offX + fRect.width * 0.5;
+        const orbCY = offY + Math.min(fRect.height * 0.53, 390);
+        c.save();
+        c.strokeStyle = "rgba(255, 255, 255, 0.055)";
+        c.lineWidth = 1;
+        [230, 345, 465].forEach((r) => {
+          c.beginPath();
+          c.arc(orbCX, orbCY, r, 0, Math.PI * 2);
+          c.stroke();
+        });
+        c.setLineDash([6, 10]);
+        c.strokeStyle = "rgba(255, 255, 255, 0.036)";
+        c.beginPath();
+        c.arc(orbCX, orbCY, 595, 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+        c.restore();
+
+        // 2. Parent Top Navbar (painted at live DOM positions!)
+        if (host && host.doc) {
+          try {
+            const pDoc = host.doc;
+            const brandEl = pDoc.querySelector(".brand-left");
+            if (brandEl) {
+              const br = brandEl.getBoundingClientRect();
+              c.save();
+              c.fillStyle = "#171E2E";
+              c.strokeStyle = "rgba(255,255,255,0.12)";
+              c.lineWidth = 1;
+              roundedRectPath(c, br.left, br.top + (br.height - 36) / 2, 36, 36, 12);
+              c.fill(); c.stroke();
+              // Stacked diamond icon
+              const icx = br.left + 18, icy = br.top + br.height / 2;
+              c.strokeStyle = "#B4C4DC";
+              c.lineWidth = 1.6;
+              c.beginPath();
+              c.moveTo(icx, icy - 7); c.lineTo(icx + 8, icy - 3); c.lineTo(icx, icy + 1); c.lineTo(icx - 8, icy - 3); c.closePath();
+              c.stroke();
+              c.beginPath();
+              c.moveTo(icx - 8, icy + 2); c.lineTo(icx, icy + 6); c.lineTo(icx + 8, icy + 2);
+              c.stroke();
+
+              c.fillStyle = "#F3F5F8";
+              c.font = "800 15px 'Plus Jakarta Sans', sans-serif";
+              c.textAlign = "left";
+              c.fillText("ML STUDIO", br.left + 46, br.top + br.height / 2 - 1);
+              c.fillStyle = "#8693A8";
+              c.font = "500 11.5px 'Plus Jakarta Sans', sans-serif";
+              c.fillText("Modul 6 • Web Model Deployment", br.left + 46, br.top + br.height / 2 + 14);
+              c.restore();
+            }
+
+            const navTrack = pDoc.querySelector(".st-key-nav_pill_track");
+            if (navTrack) {
+              const nr = navTrack.getBoundingClientRect();
+              c.save();
+              c.fillStyle = "#141A26";
+              c.strokeStyle = "rgba(255,255,255,0.10)";
+              c.lineWidth = 1;
+              roundedRectPath(c, nr.left, nr.top, nr.width, nr.height, nr.height / 2);
+              c.fill(); c.stroke();
+              const halfW = (nr.width - 12) / 2;
+              c.fillStyle = "#2F66C2";
+              roundedRectPath(c, nr.left + 5, nr.top + 4, halfW, nr.height - 8, (nr.height - 8) / 2);
+              c.fill();
+              c.font = "600 13.5px 'Plus Jakarta Sans', sans-serif";
+              c.textAlign = "center";
+              c.fillStyle = "#FFFFFF";
+              c.fillText("Pilih Fitur", nr.left + 5 + halfW / 2, nr.top + nr.height / 2 + 4.5);
+              c.fillStyle = "#9AA6BA";
+              c.fillText("Ringkasan Model", nr.left + 7 + halfW * 1.5, nr.top + nr.height / 2 + 4.5);
+              c.restore();
+            }
+
+            const statusEl = pDoc.querySelector(".status-pill");
+            if (statusEl) {
+              const sr = statusEl.getBoundingClientRect();
+              c.save();
+              c.fillStyle = "#141A26";
+              c.strokeStyle = "rgba(255,255,255,0.11)";
+              c.lineWidth = 1;
+              roundedRectPath(c, sr.left, sr.top, sr.width, sr.height, sr.height / 2);
+              c.fill(); c.stroke();
+              c.fillStyle = "#4AA88D";
+              c.beginPath();
+              c.arc(sr.left + 16, sr.top + sr.height / 2, 4, 0, Math.PI * 2);
+              c.fill();
+              c.fillStyle = "#D2DBE8";
+              c.font = "600 12px 'Plus Jakarta Sans', sans-serif";
+              c.textAlign = "left";
+              c.fillText("4 Model Aktif", sr.left + 26, sr.top + sr.height / 2 + 4);
+              c.restore();
+            }
+
+            const hrEl = pDoc.querySelector("hr");
+            if (hrEl) {
+              const hr = hrEl.getBoundingClientRect();
+              c.strokeStyle = "rgba(255,255,255,0.07)";
+              c.lineWidth = 1;
+              c.beginPath();
+              c.moveTo(hr.left, hr.top);
+              c.lineTo(hr.right, hr.top);
+              c.stroke();
+            }
+          } catch (_e) {}
+        }
+
+        // 3. Hero Section (exact rects from carousel DOM)
+        const eyeEl = document.querySelector(".eyebrow-pill");
+        if (eyeEl) {
+          const er = eyeEl.getBoundingClientRect();
+          c.save();
+          c.fillStyle = "#141A26";
+          c.strokeStyle = "rgba(255,255,255,0.12)";
+          c.lineWidth = 1;
+          roundedRectPath(c, offX + er.left, offY + er.top, er.width, er.height, er.height / 2);
+          c.fill(); c.stroke();
+          c.fillStyle = "#B8C4D8";
+          c.font = "700 10.5px 'Plus Jakarta Sans', sans-serif";
+          c.textAlign = "center";
+          c.fillText("01 • PILIH FITUR MODEL", offX + er.left + er.width / 2, offY + er.top + er.height / 2 + 3.5);
+          c.restore();
+        }
+
+        const titleEl = document.querySelector(".hero-title");
+        if (titleEl) {
+          const tr = titleEl.getBoundingClientRect();
+          const fSize = parseFloat(getComputedStyle(titleEl).fontSize) || 34;
+          c.save();
+          c.fillStyle = "#F4F6FA";
+          c.font = `600 ${fSize}px Fraunces, Georgia, serif`;
+          c.textAlign = "center";
+          c.fillText(titleEl.textContent.trim(), offX + tr.left + tr.width / 2, offY + tr.top + tr.height * 0.78);
+          c.restore();
+        }
+
+        const subEl = document.querySelector(".hero-sub");
+        if (subEl) {
+          const sr = subEl.getBoundingClientRect();
+          const fSize = parseFloat(getComputedStyle(subEl).fontSize) || 13.5;
+          c.save();
+          c.fillStyle = "#98A3B6";
+          c.font = `500 ${fSize}px 'Plus Jakarta Sans', sans-serif`;
+          c.textAlign = "center";
+          c.fillText(subEl.textContent.trim(), offX + sr.left + sr.width / 2, offY + sr.top + sr.height * 0.72, sr.width + 20);
+          c.restore();
+        }
+
+        // 4. All 3 Visible Collectible Cards in exact Z-order (left, right, then center!)
+        const cardEls = Array.from(cardsDeck.querySelectorAll(".model-card"));
+        const centerCardEl = cardEls.find((el) => el.dataset.pos === "center");
+        const baseW = centerCardEl ? centerCardEl.offsetWidth : 292;
+        const baseH = centerCardEl ? centerCardEl.offsetHeight : 418;
+
+        ["left", "right", "center"].forEach((posName) => {
+          const el = cardEls.find((node) => node.dataset.pos === posName);
+          if (!el) return;
+          const idx = Number(el.dataset.index || 0);
+          const m = modelsData[idx];
+          const th = THEMES[m.id] || THEMES.tabular;
+          const r = el.getBoundingClientRect();
+          const cx = offX + r.left + r.width / 2;
+          const cy = offY + r.top + r.height / 2;
+          const cardImg = drawCardSnapshotCanvas(baseW, baseH, m, th, dpr, posName === "center");
+
+          c.save();
+          c.translate(cx, cy);
+          if (posName === "left") {
+            c.rotate(-9 * Math.PI / 180);
+            c.scale(0.90, 0.90);
+          } else if (posName === "right") {
+            c.rotate(9 * Math.PI / 180);
+            c.scale(0.90, 0.90);
+          }
+          c.shadowColor = "rgba(0, 0, 0, 0.52)";
+          c.shadowBlur = posName === "center" ? 28 : 18;
+          c.shadowOffsetY = posName === "center" ? 18 : 12;
+          c.drawImage(cardImg, 0, 0, cardImg.width, cardImg.height, -baseW / 2, -baseH / 2, baseW, baseH);
+          c.restore();
+        });
+
+        // 5. Left & Right Circular "Putar" Controls
+        ["btnRotateLeft", "btnRotateRight"].forEach((id) => {
+          const b = document.getElementById(id);
+          if (!b) return;
+          const br = b.getBoundingClientRect();
+          if (br.width < 4) return;
+          const cx = offX + br.left + br.width / 2;
+          const cy = offY + br.top + br.height / 2;
+          c.save();
+          c.fillStyle = "#141A26";
+          c.strokeStyle = "rgba(255,255,255,0.14)";
+          c.lineWidth = 1;
+          c.beginPath();
+          c.arc(cx, cy, br.width / 2, 0, Math.PI * 2);
+          c.fill(); c.stroke();
+          c.strokeStyle = "#CBD5E4";
+          c.lineWidth = 1.9;
+          c.beginPath();
+          c.arc(cx, cy, 7.5, id === "btnRotateLeft" ? 0.6 : -2.4, id === "btnRotateLeft" ? 5.1 : 2.1);
+          c.stroke();
+          c.fillStyle = "#8894A8";
+          c.font = "600 11px 'Plus Jakarta Sans', sans-serif";
+          c.textAlign = "center";
+          c.fillText("Putar", cx, offY + br.bottom + 17);
+          c.restore();
+        });
+
+        // 6. Pagination Dots
+        dotsRow.querySelectorAll(".dot-btn").forEach((d) => {
+          const dr = d.getBoundingClientRect();
+          c.save();
+          c.fillStyle = getComputedStyle(d).backgroundColor || "#2C3547";
+          roundedRectPath(c, offX + dr.left, offY + dr.top, dr.width, dr.height, dr.height / 2);
+          c.fill();
+          c.restore();
+        });
+
+        // 7. Bottom 4 Model Pill Tabs
+        bottomPills.querySelectorAll(".model-pill-tab").forEach((pEl, idx) => {
+          const pr = pEl.getBoundingClientRect();
+          const m = modelsData[idx];
+          const th = THEMES[m.id] || THEMES.tabular;
+          const isAct = pEl.classList.contains("active");
+          c.save();
+          c.fillStyle = isAct ? th.cta : "#141A26";
+          c.strokeStyle = isAct ? "rgba(255,255,255,0.18)" : "rgba(255,255,255,0.10)";
+          c.lineWidth = 1;
+          roundedRectPath(c, offX + pr.left, offY + pr.top, pr.width, pr.height, pr.height / 2);
+          c.fill(); c.stroke();
+          c.fillStyle = isAct ? "#FFFFFF" : th.dotColor;
+          c.beginPath();
+          c.arc(offX + pr.left + 15, offY + pr.top + pr.height / 2, 3.8, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = isAct ? "#FFFFFF" : "#B4C0D3";
+          c.font = "600 12px 'Plus Jakarta Sans', sans-serif";
+          c.textAlign = "left";
+          c.fillText(`${m.num}. ${m.short_name}`, offX + pr.left + 25, offY + pr.top + pr.height / 2 + 4);
+          c.restore();
+        });
+
+        return snap;
+      }
+
+      // =====================================================================
+      // TWO-STAGE FRACTURE MESH ENGINE (Card Crack -> Pause -> Full-Screen Spread)
+      // 18 Rays x 5 Rings = 90 Gap-Free Glass Shards across 100vw x 100vh!
       // =====================================================================
       function getParentHost() {
         try {
@@ -1154,19 +1454,7 @@
           ? clean.split("").map((c) => c + c).join("")
           : clean.padEnd(6, "0").slice(0, 6);
         const num = parseInt(full, 16);
-        return {
-          r: (num >> 16) & 255,
-          g: (num >> 8) & 255,
-          b: num & 255,
-        };
-      }
-
-      function mixRgb(a, b, t) {
-        return {
-          r: Math.round(a.r + (b.r - a.r) * t),
-          g: Math.round(a.g + (b.g - a.g) * t),
-          b: Math.round(a.b + (b.b - a.b) * t),
-        };
+        return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
       }
 
       function seededRand(seed) {
@@ -1174,14 +1462,13 @@
         return x - Math.floor(x);
       }
 
-      // Clockwise perimeter corner walker so every outer shard seals viewport corners with zero gaps
       function perimeterCornersBetween(pA, pB, w, h) {
         const eps = 2.5;
         function edgeIndex([x, y]) {
-          if (y <= eps) return 0;      // top: 0 -> w
-          if (x >= w - eps) return 1;  // right: 0 -> h
-          if (y >= h - eps) return 2;  // bottom: w -> 0
-          return 3;                    // left: h -> 0
+          if (y <= eps) return 0;
+          if (x >= w - eps) return 1;
+          if (y >= h - eps) return 2;
+          return 3;
         }
         const corners = [[w, 0], [w, h], [0, h], [0, 0]];
         const eA = edgeIndex(pA);
@@ -1198,51 +1485,80 @@
         return res;
       }
 
-      // Build 72 gap-free interlocking shards + multi-ring fracture rays spanning full W x H
-      function buildViewportFractureMesh(w, h, impX, impY) {
+      function buildTwoStageFractureMesh(w, h, cardBox, impX, impY) {
         const rayCount = 18;
         const rays = [];
         const clampX = (v) => Math.max(0, Math.min(w, v));
         const clampY = (v) => Math.max(0, Math.min(h, v));
 
+        const cL = Math.max(4, cardBox.left);
+        const cR = Math.min(w - 4, cardBox.left + cardBox.width);
+        const cT = Math.max(4, cardBox.top);
+        const cB = Math.min(h - 4, cardBox.top + cardBox.height);
+
         for (let i = 0; i < rayCount; i++) {
           const baseA = (Math.PI * 2 * i) / rayCount - Math.PI / 2;
-          const jitter = (seededRand(i * 11 + 3) - 0.5) * 0.16;
+          const jitter = (seededRand(i * 11 + 3) - 0.5) * 0.14;
           const ang = baseA + jitter;
           const dx = Math.cos(ang);
           const dy = Math.sin(ang);
 
+          // Ray distance to viewport perimeter
           let tEdge = 1e6;
           if (dx > 1e-5) tEdge = Math.min(tEdge, (w - impX) / dx);
           if (dx < -1e-5) tEdge = Math.min(tEdge, (0 - impX) / dx);
           if (dy > 1e-5) tEdge = Math.min(tEdge, (h - impY) / dy);
           if (dy < -1e-5) tEdge = Math.min(tEdge, (0 - impY) / dy);
 
+          // Ray distance to clicked card border
+          let tCard = 1e6;
+          if (dx > 1e-5) tCard = Math.min(tCard, (cR - impX) / dx);
+          if (dx < -1e-5) tCard = Math.min(tCard, (cL - impX) / dx);
+          if (dy > 1e-5) tCard = Math.min(tCard, (cB - impY) / dy);
+          if (dy < -1e-5) tCard = Math.min(tCard, (cT - impY) / dy);
+          tCard = Math.max(28, Math.min(tCard, tEdge * 0.82));
+
           const perpX = -dy;
           const perpY = dx;
+          const rem = Math.max(18, tEdge - tCard);
 
-          const f1 = 0.15 + seededRand(i * 17 + 1) * 0.06;
-          const f2 = 0.42 + seededRand(i * 23 + 2) * 0.08;
-          const f3 = 0.74 + seededRand(i * 31 + 5) * 0.07;
+          const p0 = [impX, impY];
+          const j1 = (seededRand(i * 7 + 2) - 0.5) * 14;
+          const p1 = [
+            clampX(impX + dx * (tCard * (0.44 + seededRand(i * 17) * 0.10)) + perpX * j1),
+            clampY(impY + dy * (tCard * (0.44 + seededRand(i * 17) * 0.10)) + perpY * j1),
+          ];
+          const p2 = [clampX(impX + dx * tCard), clampY(impY + dy * tCard)];
 
-          const j1 = (seededRand(i * 7 + 2) - 0.5) * 18;
-          const j2 = (seededRand(i * 13 + 4) - 0.5) * 34;
-          const j3 = (seededRand(i * 19 + 8) - 0.5) * 42;
+          const j3 = (seededRand(i * 13 + 4) - 0.5) * 32;
+          const j4 = (seededRand(i * 19 + 8) - 0.5) * 42;
+          const t3 = tCard + rem * (0.34 + seededRand(i * 23) * 0.08);
+          const t4 = tCard + rem * (0.70 + seededRand(i * 31) * 0.08);
+          const p3 = [clampX(impX + dx * t3 + perpX * j3), clampY(impY + dy * t3 + perpY * j3)];
+          const p4 = [clampX(impX + dx * t4 + perpX * j4), clampY(impY + dy * t4 + perpY * j4)];
+          const p5 = [clampX(impX + dx * tEdge), clampY(impY + dy * tEdge)];
 
-          const p1 = [clampX(impX + dx * tEdge * f1 + perpX * j1), clampY(impY + dy * tEdge * f1 + perpY * j1)];
-          const p2 = [clampX(impX + dx * tEdge * f2 + perpX * j2), clampY(impY + dy * tEdge * f2 + perpY * j2)];
-          const p3 = [clampX(impX + dx * tEdge * f3 + perpX * j3), clampY(impY + dy * tEdge * f3 + perpY * j3)];
-          const edge = [clampX(impX + dx * tEdge), clampY(impY + dy * tEdge)];
-
-          // Secondary organic hairline spur branching from p2
-          const spurAng = ang + (i % 2 === 0 ? 1 : -1) * (0.34 + seededRand(i * 41) * 0.28);
-          const spurLen = Math.min(tEdge * 0.22, 130);
-          const spurEnd = [
-            clampX(p2[0] + Math.cos(spurAng) * spurLen),
-            clampY(p2[1] + Math.sin(spurAng) * spurLen),
+          const spurInAng = ang + (i % 2 === 0 ? 1 : -1) * 0.42;
+          const spurInLen = Math.min(tCard * 0.28, 34);
+          const spurIn = [
+            clampX(p1[0] + Math.cos(spurInAng) * spurInLen),
+            clampY(p1[1] + Math.sin(spurInAng) * spurInLen),
           ];
 
-          rays.push({ ang, dx, dy, tEdge, p1, p2, p3, edge, spurEnd, pts: [[impX, impY], p1, p2, p3, edge] });
+          const spurOutAng = ang + (i % 2 === 0 ? -1 : 1) * (0.36 + seededRand(i * 41) * 0.24);
+          const spurOutLen = Math.min(rem * 0.28, 130);
+          const spurOut = [
+            clampX(p3[0] + Math.cos(spurOutAng) * spurOutLen),
+            clampY(p3[1] + Math.sin(spurOutAng) * spurOutLen),
+          ];
+
+          rays.push({
+            ang, dx, dy, tCard, tEdge,
+            p0, p1, p2, p3, p4, p5,
+            cardPts: [p0, p1, p2],
+            outerPts: [p2, p3, p4, p5],
+            spurIn, spurOut,
+          });
         }
 
         const shards = [];
@@ -1252,8 +1568,6 @@
           poly.forEach(([x, y]) => { cx += x; cy += y; });
           cx /= poly.length;
           cy /= poly.length;
-          const shade = (seededRand(sid * 53 + 9) - 0.5) * 0.055;
-          const edgeTint = seededRand(sid * 29 + 3);
           shards.push({
             id: sid++,
             ringIdx,
@@ -1261,40 +1575,31 @@
             cx,
             cy,
             localPoly: poly.map(([x, y]) => [x - cx, y - cy]),
-            shade,
-            edgeTint,
-            wave: 2,
-            delay: 0,
+            glintAngle: (seededRand(sid * 53 + 9) - 0.5) * Math.PI,
+            edgeTint: seededRand(sid * 29 + 3),
+            wave: 0,
+            releaseAt: 0,
             vx: 0,
             vy: 0,
-            gravity: 520,
+            gravity: 640,
             vRot: 0,
-            sagX: 0,
-            sagY: 0,
-            sagRot: 0,
           });
         }
 
         for (let i = 0; i < rayCount; i++) {
           const rA = rays[i];
           const rB = rays[(i + 1) % rayCount];
-          pushPoly([[impX, impY], rA.p1, rB.p1], 0);
+          pushPoly([rA.p0, rA.p1, rB.p1], 0);
           pushPoly([rA.p1, rA.p2, rB.p2, rB.p1], 1);
           pushPoly([rA.p2, rA.p3, rB.p3, rB.p2], 2);
-          const corners = perimeterCornersBetween(rA.edge, rB.edge, w, h);
-          pushPoly([rA.p3, rA.edge, ...corners, rB.edge, rB.p3], 3);
+          pushPoly([rA.p3, rA.p4, rB.p4, rB.p3], 3);
+          const corners = perimeterCornersBetween(rA.p5, rB.p5, w, h);
+          pushPoly([rA.p4, rA.p5, ...corners, rB.p5, rB.p4], 4);
         }
 
-        const maxDist = Math.max(
-          Math.hypot(impX, impY),
-          Math.hypot(w - impX, impY),
-          Math.hypot(impX, h - impY),
-          Math.hypot(w - impX, h - impY)
-        );
-        return { rays, shards, maxDist, impX, impY };
+        return { rays, shards, impX, impY, cardBox };
       }
 
-      // Draw a partial/full polyline from pts[0..n] with progress p in [0, 1]
       function traceSegmentedRay(ctx, pts, p) {
         if (p <= 0 || pts.length < 2) return;
         const segLens = [];
@@ -1323,284 +1628,231 @@
         }
       }
 
-      function drawCrackNetwork(ctx, mesh, progress, theme, isInteractivePhase, hoverPt) {
+      // Draw Glass Cracks in Two Distinct Stages: cardP in [0..1] (Card Only), outerP in [0..1] (Full Interface!)
+      function drawTwoStageGlassCracks(ctx, mesh, cardP, outerP, theme, pausePulse) {
         const { rays, impX, impY } = mesh;
         const accentRgb = hexToRgb(theme.border);
-        const accentStroke = `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, 0.42)`;
+        const accentStroke = `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, 0.44)`;
 
         ctx.save();
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
 
+        // 1. STAGE A: Cracks strictly inside the clicked center card
         rays.forEach((r, idx) => {
-          const localP = Math.min(1, Math.max(0, progress * 1.24 - (idx % 4) * 0.045));
-          if (localP <= 0) return;
+          const lp = Math.min(1, Math.max(0, cardP * 1.25 - (idx % 3) * 0.05));
+          if (lp <= 0) return;
 
-          // 1. Dark depth crevice shadow (strictly matte, no neon glow)
+          // Dark depth fracture shadow
           ctx.save();
           ctx.translate(-1.0, 1.4);
-          traceSegmentedRay(ctx, r.pts, localP);
-          ctx.strokeStyle = "rgba(4, 7, 13, 0.76)";
-          ctx.lineWidth = idx % 2 === 0 ? 3.2 : 2.5;
+          traceSegmentedRay(ctx, r.cardPts, lp);
+          ctx.strokeStyle = "rgba(4, 7, 13, 0.80)";
+          ctx.lineWidth = idx % 2 === 0 ? 3.3 : 2.5;
           ctx.stroke();
           ctx.restore();
 
-          // 2. Pale slate-blue bevel (#94A3B8)
+          // Ice-slate glass bevel (#CBD5E1)
           ctx.save();
-          ctx.translate(1.1, 0.7);
-          traceSegmentedRay(ctx, r.pts, localP);
-          ctx.strokeStyle = "rgba(148, 163, 184, 0.74)";
-          ctx.lineWidth = 1.45;
+          ctx.translate(1.2, 0.7);
+          traceSegmentedRay(ctx, r.cardPts, lp);
+          ctx.strokeStyle = "rgba(203, 213, 225, 0.78)";
+          ctx.lineWidth = 1.5;
           ctx.stroke();
           ctx.restore();
 
-          // 3. Crisp ivory core fracture (#E6ECF5)
-          traceSegmentedRay(ctx, r.pts, localP);
-          ctx.strokeStyle = "rgba(230, 236, 245, 0.94)";
-          ctx.lineWidth = idx % 2 === 0 ? 1.95 : 1.4;
+          // Sharp ivory glass fissure (#E6ECF5)
+          traceSegmentedRay(ctx, r.cardPts, lp);
+          ctx.strokeStyle = "rgba(240, 245, 252, 0.96)";
+          ctx.lineWidth = idx % 2 === 0 ? 2.1 : 1.5;
           ctx.stroke();
 
-          // 4. Subtle card-theme accent hairline on inner third of primary cracks
           if (idx % 3 === 0) {
-            traceSegmentedRay(ctx, [r.pts[0], r.pts[1], r.pts[2]], Math.min(1, localP * 1.3));
+            traceSegmentedRay(ctx, r.cardPts, lp);
             ctx.strokeStyle = accentStroke;
             ctx.lineWidth = 1.05;
             ctx.stroke();
           }
 
-          // 5. Concentric ring cross-cracks (r1, r2, r3)
+          // Inner card concentric web
           const rNext = rays[(idx + 1) % rays.length];
-          [
-            [0.24, r.p1, rNext.p1, 1.55, 0.84],
-            [0.50, r.p2, rNext.p2, 1.25, 0.68],
-            [0.74, r.p3, rNext.p3, 1.05, 0.50],
-          ].forEach(([startAt, pA, pB, lw, alpha]) => {
-            if (progress > startAt) {
-              const rp = Math.min(1, (progress - startAt) / 0.24);
-              const ex = pA[0] + (pB[0] - pA[0]) * rp;
-              const ey = pA[1] + (pB[1] - pA[1]) * rp;
-              ctx.beginPath();
-              ctx.moveTo(pA[0], pA[1]);
-              ctx.lineTo(ex, ey);
-              ctx.strokeStyle = `rgba(230, 236, 245, ${alpha})`;
-              ctx.lineWidth = lw;
-              ctx.stroke();
-            }
-          });
-
-          // 6. Branching hairline spurs
-          if (progress > 0.56) {
-            const sp = Math.min(1, (progress - 0.56) / 0.30);
+          if (cardP > 0.34) {
+            const rp = Math.min(1, (cardP - 0.34) / 0.44);
             ctx.beginPath();
-            ctx.moveTo(r.p2[0], r.p2[1]);
-            ctx.lineTo(
-              r.p2[0] + (r.spurEnd[0] - r.p2[0]) * sp,
-              r.p2[1] + (r.spurEnd[1] - r.p2[1]) * sp
-            );
-            ctx.strokeStyle = "rgba(148, 163, 184, 0.58)";
-            ctx.lineWidth = 1.0;
+            ctx.moveTo(r.p1[0], r.p1[1]);
+            ctx.lineTo(r.p1[0] + (rNext.p1[0] - r.p1[0]) * rp, r.p1[1] + (rNext.p1[1] - r.p1[1]) * rp);
+            ctx.strokeStyle = "rgba(232, 240, 250, 0.86)";
+            ctx.lineWidth = 1.5;
             ctx.stroke();
+          }
+          if (cardP > 0.62) {
+            const sp = Math.min(1, (cardP - 0.62) / 0.38);
+            ctx.beginPath();
+            ctx.moveTo(r.p1[0], r.p1[1]);
+            ctx.lineTo(r.p1[0] + (r.spurIn[0] - r.p1[0]) * sp, r.p1[1] + (r.spurIn[1] - r.p1[1]) * sp);
+            ctx.strokeStyle = "rgba(186, 202, 222, 0.70)";
+            ctx.lineWidth = 1.1;
+            ctx.stroke();
+          }
+
+          // Subtle tension glint at card border during pause before outer propagation
+          if (pausePulse > 0 && outerP <= 0.02 && idx % 2 === 0) {
+            ctx.beginPath();
+            ctx.arc(r.p2[0], r.p2[1], 1.8 + pausePulse * 2.2, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(236, 243, 252, ${(0.35 + pausePulse * 0.45).toFixed(3)})`;
+            ctx.fill();
           }
         });
 
-        // Calm impact epicenter rosette
+        // Epicenter impact star dot
         ctx.beginPath();
-        ctx.arc(impX, impY, 3.2 + Math.min(1, progress) * 2.2, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(230, 236, 245, 0.92)";
+        ctx.arc(impX, impY, 3.6 + Math.min(1, cardP) * 2.2, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(244, 247, 252, 0.96)";
         ctx.fill();
 
-        // Subtle interactive matte hover highlight near cursor in Phase 2
-        if (isInteractivePhase && hoverPt) {
-          const grad = ctx.createRadialGradient(hoverPt.x, hoverPt.y, 4, hoverPt.x, hoverPt.y, 125);
-          grad.addColorStop(0, `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, 0.14)`);
-          grad.addColorStop(0.55, "rgba(230, 236, 245, 0.05)");
-          grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(hoverPt.x, hoverPt.y, 125, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        // 2. STAGE C: After pause, cracks burst outward from card border (p2) across ENTIRE viewport!
+        if (outerP > 0) {
+          rays.forEach((r, idx) => {
+            const op = Math.min(1, Math.max(0, outerP * 1.24 - (idx % 4) * 0.045));
+            if (op <= 0) return;
 
-        ctx.restore();
-      }
+            ctx.save();
+            ctx.translate(-1.0, 1.4);
+            traceSegmentedRay(ctx, r.outerPts, op);
+            ctx.strokeStyle = "rgba(4, 7, 13, 0.78)";
+            ctx.lineWidth = idx % 2 === 0 ? 3.1 : 2.3;
+            ctx.stroke();
+            ctx.restore();
 
-      // Paint fractured matte glass panes + subtle central fissure peek (revealing live UI behind!)
-      function paintCrackedVeilWithPeek(ctx, w, h, mesh, theme, veilAlpha, peekStrength, cardSnapInfo) {
-        const baseInk = { r: 11, g: 16, b: 25 };
-        const themeBg = hexToRgb(theme.bg);
-        const accentRgb = hexToRgb(theme.border);
-        const tintedBase = mixRgb(baseInk, themeBg, 0.24);
+            ctx.save();
+            ctx.translate(1.2, 0.7);
+            traceSegmentedRay(ctx, r.outerPts, op);
+            ctx.strokeStyle = "rgba(148, 163, 184, 0.76)";
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+            ctx.restore();
 
-        ctx.save();
-        // Paint subtle faceted matte polygons across full viewport
-        mesh.shards.forEach((sh) => {
-          const delta = Math.round(sh.shade * 255);
-          const r = Math.max(6, Math.min(44, tintedBase.r + delta));
-          const g = Math.max(9, Math.min(54, tintedBase.g + delta));
-          const b = Math.max(15, Math.min(70, tintedBase.b + delta));
+            traceSegmentedRay(ctx, r.outerPts, op);
+            ctx.strokeStyle = "rgba(232, 240, 250, 0.94)";
+            ctx.lineWidth = idx % 2 === 0 ? 1.9 : 1.35;
+            ctx.stroke();
 
-          // Slightly thinner matte tint near the center to enhance depth without hiding live peek
-          const ringAlphaAdj = sh.ringIdx === 0 ? 0.82 : (sh.ringIdx === 1 ? 0.87 : 0.92);
-          ctx.beginPath();
-          sh.poly.forEach(([px, py], k) => {
-            if (k === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-          });
-          ctx.closePath();
-          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(veilAlpha * ringAlphaAdj).toFixed(3)})`;
-          ctx.fill();
-        });
+            if (idx % 3 === 0) {
+              traceSegmentedRay(ctx, [r.p2, r.p3], Math.min(1, op * 1.5));
+              ctx.strokeStyle = accentStroke;
+              ctx.lineWidth = 1.0;
+              ctx.stroke();
+            }
 
-        // Subtle ghostly imprint of the fractured card during early crack spread
-        if (cardSnapInfo && cardSnapInfo.alpha > 0.01) {
-          ctx.save();
-          ctx.globalAlpha = cardSnapInfo.alpha;
-          ctx.drawImage(
-            cardSnapInfo.canvas,
-            0, 0, cardSnapInfo.canvas.width, cardSnapInfo.canvas.height,
-            cardSnapInfo.left, cardSnapInfo.top, cardSnapInfo.width, cardSnapInfo.height
-          );
-          ctx.restore();
-        }
+            const rNext = rays[(idx + 1) % rays.length];
+            [
+              [0.06, r.p2, rNext.p2, 1.45, 0.78],
+              [0.36, r.p3, rNext.p3, 1.3, 0.72],
+              [0.68, r.p4, rNext.p4, 1.1, 0.56],
+            ].forEach(([startAt, pA, pB, lw, alpha]) => {
+              if (outerP > startAt) {
+                const rp = Math.min(1, (outerP - startAt) / 0.28);
+                ctx.beginPath();
+                ctx.moveTo(pA[0], pA[1]);
+                ctx.lineTo(pA[0] + (pB[0] - pA[0]) * rp, pA[1] + (pB[1] - pA[1]) * rp);
+                ctx.strokeStyle = `rgba(230, 236, 245, ${alpha})`;
+                ctx.lineWidth = lw;
+                ctx.stroke();
+              }
+            });
 
-        // Subtle Peek: gently widen central fissures using destination-out so the LIVE interface behind peeks through!
-        if (peekStrength > 0.01) {
-          ctx.save();
-          ctx.globalCompositeOperation = "destination-out";
-          ctx.lineCap = "round";
-          ctx.lineJoin = "round";
-
-          // 3 small micro-chipped peephole shards near epicenter (semi-transparent peek of live UI behind)
-          mesh.shards.forEach((sh, idx) => {
-            if (sh.ringIdx === 0 && (idx % 6 === 0 || idx % 6 === 3)) {
+            if (outerP > 0.44) {
+              const sp = Math.min(1, (outerP - 0.44) / 0.34);
               ctx.beginPath();
-              sh.poly.forEach(([px, py], k) => {
-                const mx = sh.cx + (px - sh.cx) * 0.78;
-                const my = sh.cy + (py - sh.cy) * 0.78;
-                if (k === 0) ctx.moveTo(mx, my);
-                else ctx.lineTo(mx, my);
-              });
-              ctx.closePath();
-              ctx.fillStyle = `rgba(0, 0, 0, ${(0.58 * peekStrength).toFixed(3)})`;
-              ctx.fill();
+              ctx.moveTo(r.p3[0], r.p3[1]);
+              ctx.lineTo(r.p3[0] + (r.spurOut[0] - r.p3[0]) * sp, r.p3[1] + (r.spurOut[1] - r.p3[1]) * sp);
+              ctx.strokeStyle = "rgba(186, 202, 222, 0.64)";
+              ctx.lineWidth = 1.05;
+              ctx.stroke();
             }
           });
-
-          // Widened jagged central crack channels letting the live UI peek softly through
-          mesh.rays.forEach((r, idx) => {
-            if (idx % 2 !== 0) return;
-            traceSegmentedRay(ctx, [r.pts[0], r.pts[1], r.pts[2]], 0.78);
-            ctx.strokeStyle = `rgba(0, 0, 0, ${(0.72 * peekStrength).toFixed(3)})`;
-            ctx.lineWidth = (idx % 4 === 0 ? 8.5 : 5.0) * peekStrength;
-            ctx.stroke();
-          });
-          ctx.restore();
-
-          // Soft accent rim around the subtle peek fissures
-          ctx.save();
-          ctx.lineCap = "round";
-          mesh.rays.forEach((r, idx) => {
-            if (idx % 4 !== 0) return;
-            traceSegmentedRay(ctx, [r.pts[0], r.pts[1]], 1);
-            ctx.strokeStyle = `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, ${(0.46 * peekStrength).toFixed(3)})`;
-            ctx.lineWidth = 1.3;
-            ctx.stroke();
-          });
-          ctx.restore();
         }
+
         ctx.restore();
       }
 
-      // Configure Group A (~48% closest to Click 2 -> immediate partial shatter) & Group B (remaining ~52% -> rim hold then collapse)
-      function assignTwoStageShatterWaves(mesh, x2, y2) {
+      // Assign 5 progressive waves radiating slowly outward from Click 2 (used by fallback mode too)
+      function assignProgressiveGlassWaves(mesh, x2, y2) {
         const ranked = mesh.shards.map((sh) => {
-          const rawDist = Math.hypot(sh.cx - x2, sh.cy - y2);
-          const jittered = rawDist * (0.84 + seededRand(sh.id * 71 + 13) * 0.32);
-          return { sh, rawDist, jittered };
+          const d = Math.hypot(sh.cx - x2, sh.cy - y2);
+          const jittered = d * (0.82 + seededRand(sh.id * 71 + 13) * 0.36);
+          return { sh, jittered };
         });
         ranked.sort((a, b) => a.jittered - b.jittered);
 
-        const splitIdx = Math.max(10, Math.round(ranked.length * 0.48));
+        const waveStarts = [40, 320, 620, 930, 1240];
+        const total = ranked.length;
         ranked.forEach((entry, rank) => {
           const sh = entry.sh;
+          const frac = rank / Math.max(1, total);
+          const wIdx = Math.min(4, Math.floor(frac * 5));
+          const inWaveFrac = (frac * 5) - wIdx;
           const dx = sh.cx - x2;
           const dy = sh.cy - y2;
           const dist = Math.hypot(dx, dy) || 1;
           const dirSign = sh.id % 2 === 0 ? 1 : -1;
 
-          if (rank < splitIdx) {
-            // WAVE 1 (Partial Shatter — ~48% around Click 2 breaks away immediately!)
-            sh.wave = 1;
-            sh.delay = (rank / splitIdx) * 65;
-            const speed = 220 + (1 - rank / splitIdx) * 190 + seededRand(sh.id * 19) * 95;
-            sh.vx = (dx / dist) * speed;
-            sh.vy = (dy / dist) * speed - 45;
-            sh.gravity = 480 + seededRand(sh.id * 23) * 260;
-            sh.vRot = dirSign * (0.45 + seededRand(sh.id * 31) * 0.75);
-          } else {
-            // WAVE 2 (Outer Rim — clings/trembles for ~400ms, then drops away completely!)
-            sh.wave = 2;
-            const remRank = (rank - splitIdx) / Math.max(1, ranked.length - splitIdx);
-            sh.delay = remRank * 90;
-            const speed = 135 + seededRand(sh.id * 43) * 140;
-            sh.vx = (dx / dist) * speed;
-            sh.vy = (dy / dist) * speed * 0.55 + 40;
-            sh.gravity = 620 + seededRand(sh.id * 37) * 280;
-            sh.vRot = dirSign * (0.32 + seededRand(sh.id * 47) * 0.55);
-            // Subtle tension sag while hanging on viewport edges during Phase 3
-            sh.sagX = (dx / dist) * (2.5 + seededRand(sh.id * 59) * 3.5);
-            sh.sagY = 3.0 + seededRand(sh.id * 61) * 4.5;
-            sh.sagRot = dirSign * (0.012 + seededRand(sh.id * 67) * 0.022);
-          }
+          sh.wave = wIdx;
+          sh.releaseAt = waveStarts[wIdx] + inWaveFrac * 120 + seededRand(sh.id * 43) * 35;
+          const speed = 175 + (1 - frac) * 185 + seededRand(sh.id * 19) * 85;
+          sh.vx = (dx / dist) * speed;
+          sh.vy = (dy / dist) * speed * 0.65 - (wIdx < 2 ? 48 : 10);
+          sh.gravity = 580 + seededRand(sh.id * 23) * 290;
+          sh.vRot = dirSign * (0.48 + seededRand(sh.id * 31) * 0.85);
         });
       }
 
-      // Draw a single matte glass shard with optional displacement, rotation, shadow, and broken edge bevel
-      function drawSingleShard(ctx, sh, baseTint, accentRgb, dx, dy, rot, alpha, isEdgeExposed) {
+      function drawGlassSnapshotShard(ctx, sh, snapshotCanvas, vw, vh, dx, dy, rot, alpha, isFalling, stressPulse) {
         if (alpha <= 0.005) return;
-        const delta = Math.round(sh.shade * 255);
-        const r = Math.max(6, Math.min(46, baseTint.r + delta));
-        const g = Math.max(9, Math.min(56, baseTint.g + delta));
-        const b = Math.max(15, Math.min(72, baseTint.b + delta));
-        const fillAlpha = Math.min(0.94, 0.90) * alpha;
-
         ctx.save();
         ctx.globalAlpha = alpha;
         ctx.translate(sh.cx + dx, sh.cy + dy);
         ctx.rotate(rot);
 
-        // Soft matte depth drop shadow
-        ctx.beginPath();
-        sh.localPoly.forEach(([px, py], k) => {
-          if (k === 0) ctx.moveTo(px + 3, py + 7);
-          else ctx.lineTo(px + 3, py + 7);
-        });
-        ctx.closePath();
-        ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
-        ctx.fill();
+        if (isFalling) {
+          ctx.beginPath();
+          sh.localPoly.forEach(([px, py], k) => {
+            if (k === 0) ctx.moveTo(px + 4, py + 9);
+            else ctx.lineTo(px + 4, py + 9);
+          });
+          ctx.closePath();
+          ctx.fillStyle = "rgba(0, 0, 0, 0.40)";
+          ctx.fill();
+        }
 
-        // Matte glass slab body
         ctx.beginPath();
         sh.localPoly.forEach(([px, py], k) => {
           if (k === 0) ctx.moveTo(px, py);
           else ctx.lineTo(px, py);
         });
         ctx.closePath();
-        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${fillAlpha.toFixed(3)})`;
-        ctx.fill();
 
-        // Crisp fractured border edge (#E6ECF5 + subtle theme rim)
-        ctx.strokeStyle = isEdgeExposed
-          ? `rgba(230, 236, 245, ${(0.88 * alpha).toFixed(3)})`
-          : `rgba(148, 163, 184, ${(0.58 * alpha).toFixed(3)})`;
-        ctx.lineWidth = isEdgeExposed ? 1.65 : 1.05;
+        ctx.save();
+        ctx.clip();
+        ctx.drawImage(snapshotCanvas, 0, 0, snapshotCanvas.width, snapshotCanvas.height, -sh.cx, -sh.cy, vw, vh);
+        if (isFalling) {
+          const sheen = ctx.createLinearGradient(-70, -70, 70, 70);
+          sheen.addColorStop(0, "rgba(255, 255, 255, 0)");
+          sheen.addColorStop(0.45, "rgba(230, 240, 252, 0.16)");
+          sheen.addColorStop(0.55, "rgba(255, 255, 255, 0.24)");
+          sheen.addColorStop(1, "rgba(255, 255, 255, 0)");
+          ctx.fillStyle = sheen;
+          ctx.fillRect(-350, -350, 700, 700);
+        }
+        ctx.restore();
+
+        // Crisp shattered glass edge thickness
+        ctx.strokeStyle = isFalling
+          ? "rgba(241, 245, 249, 0.92)"
+          : (stressPulse > 0 ? `rgba(245, 248, 255, ${(0.75 + stressPulse * 0.25).toFixed(3)})` : "rgba(226, 234, 245, 0.72)");
+        ctx.lineWidth = isFalling ? 1.85 : (stressPulse > 0 ? 1.8 : 1.15);
         ctx.stroke();
 
-        if (isEdgeExposed && sh.edgeTint > 0.55) {
-          ctx.strokeStyle = `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, ${(0.42 * alpha).toFixed(3)})`;
-          ctx.lineWidth = 0.9;
-          ctx.stroke();
-        }
         ctx.restore();
       }
 
@@ -1620,14 +1872,17 @@
       }
 
       // =====================================================================
-      // PRIMARY MODE (FASE 1): Mount Persistent Full-Viewport Crack Overlay on parentDoc.body
-      // Spreads cracks from Click 1 across 100vw x 100vh, saves mesh state to parentWin,
-      // then hands off seamlessly across Streamlit rerun to components/crack_handoff (Fases 2-4)!
+      // PRIMARY MODE:
+      //   Step 1A (0..360ms):   Card cracks sharply inside center card ONLY
+      //   Step 1B (360..720ms): Pause (~360ms) with subtle tension at card edges
+      //   Step 1C (720..1300ms):Cracks resume and spiderweb across ENTIRE landing interface
+      //   Step 2  (1300ms+):    Freeze 1:1 snapshot of current landing UI under cracks ->
+      //                         Streamlit prepares next interface + model silently behind ->
+      //                         crack_handoff waits for Click 2 -> 5-wave slow glass shatter!
       // =====================================================================
       function launchPersistentViewportCrack(host, cardEl, model, theme, clickEvt, eventId, reducedMotion) {
         const { win: pWin, doc: pDoc, frame: frameEl } = host;
 
-        // Clean any stale overlay from an earlier aborted transition
         try {
           if (pWin.__ML_STUDIO_CRACK_CONTROLLER__ && typeof pWin.__ML_STUDIO_CRACK_CONTROLLER__.destroy === "function") {
             pWin.__ML_STUDIO_CRACK_CONTROLLER__.destroy();
@@ -1638,33 +1893,35 @@
 
         const frameRect = frameEl.getBoundingClientRect();
         const cardRect = cardEl.getBoundingClientRect();
-        const cardLeftVP = frameRect.left + cardRect.left;
-        const cardTopVP = frameRect.top + cardRect.top;
-        const cardW = cardRect.width;
-        const cardH = cardRect.height;
+        const cardBoxVP = {
+          left: frameRect.left + cardRect.left,
+          top: frameRect.top + cardRect.top,
+          width: cardRect.width,
+          height: cardRect.height,
+        };
 
-        const rawCardX = clickEvt && clickEvt.clientX ? clickEvt.clientX : (cardRect.left + cardW * 0.5);
-        const rawCardY = clickEvt && clickEvt.clientY ? clickEvt.clientY : (cardRect.top + cardH * 0.80);
+        const rawCardX = clickEvt && clickEvt.clientX ? clickEvt.clientX : (cardRect.left + cardRect.width * 0.5);
+        const rawCardY = clickEvt && clickEvt.clientY ? clickEvt.clientY : (cardRect.top + cardRect.height * 0.78);
         const vw = pWin.innerWidth || pDoc.documentElement.clientWidth || 1280;
         const vh = pWin.innerHeight || pDoc.documentElement.clientHeight || 800;
-        const impX = Math.max(40, Math.min(vw - 40, frameRect.left + rawCardX));
-        const impY = Math.max(40, Math.min(vh - 40, frameRect.top + rawCardY));
+        const impX = Math.max(cardBoxVP.left + 28, Math.min(cardBoxVP.left + cardBoxVP.width - 28, frameRect.left + rawCardX));
+        const impY = Math.max(cardBoxVP.top + 28, Math.min(cardBoxVP.top + cardBoxVP.height - 28, frameRect.top + rawCardY));
 
         const dpr = Math.min(pWin.devicePixelRatio || 1, 2);
-        const cardSnap = drawCardSnapshotCanvas(cardW, cardH, model, theme, dpr);
 
-        // Micro-shake on the clicked card (~120ms)
+        // Capture exact 1:1 visual snapshot of the current landing interface BEFORE any shake/switch!
+        const landingSnapshot = captureLandingViewportSnapshot(host, vw, vh, dpr);
+
         if (!reducedMotion) {
           cardEl.classList.add("card-shaking");
         }
 
-        // Inject calm editorial overlay styles into parent document once
         if (!pDoc.getElementById("mlStudioCrackStyles")) {
           const styleEl = pDoc.createElement("style");
           styleEl.id = "mlStudioCrackStyles";
           styleEl.textContent = `
             @keyframes mlPillBreathe {
-              0%, 100% { transform: translate(-50%, 0) scale(1); opacity: 0.90; }
+              0%, 100% { transform: translate(-50%, 0) scale(1); opacity: 0.92; }
               50%      { transform: translate(-50%, -2px) scale(1.018); opacity: 1; }
             }
             @keyframes mlCursorRipple {
@@ -1672,7 +1929,7 @@
               to   { transform: translate(-50%, -50%) scale(2.6); opacity: 0; }
             }
             @keyframes mlFeatureSettle {
-              from { transform: scale(0.985); opacity: 0.96; }
+              from { transform: scale(0.988); opacity: 0.97; }
               to   { transform: scale(1); opacity: 1; }
             }
             .ml-feature-settle {
@@ -1683,12 +1940,11 @@
           pDoc.head.appendChild(styleEl);
         }
 
-        // Create persistent full-viewport overlay on parentDoc.body (survives Streamlit rerun!)
         const overlay = pDoc.createElement("div");
         overlay.id = "mlStudioCrackOverlay";
         overlay.setAttribute("role", "button");
         overlay.setAttribute("tabindex", "0");
-        overlay.setAttribute("aria-label", "Klik di mana saja untuk memecahkan layar");
+        overlay.setAttribute("aria-label", "Klik di mana saja untuk memecahkan kaca");
         overlay.style.cssText = [
           "position:fixed",
           "inset:0",
@@ -1710,13 +1966,12 @@
         canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;";
         overlay.appendChild(canvas);
 
-        // Calm Matte Prompt Pill (starts in "Menyiapkan..." state, upgraded to Click-2 prompt by crack_handoff)
         const promptPill = pDoc.createElement("div");
         promptPill.id = "mlStudioCrackPill";
         promptPill.style.cssText = [
           "position:absolute",
           "left:50%",
-          "bottom:clamp(34px, 7vh, 72px)",
+          "bottom:clamp(30px, 6.2vh, 66px)",
           "transform:translate(-50%, 8px)",
           "display:inline-flex",
           "flex-direction:column",
@@ -1724,8 +1979,8 @@
           "gap:4px",
           "padding:11px 22px",
           "border-radius:9999px",
-          "background:rgba(16, 22, 34, 0.92)",
-          `border:1.4px solid ${theme.border}`,
+          "background:rgba(12, 16, 24, 0.92)",
+          `border:1.5px solid ${theme.border}`,
           "color:#F2F5FA",
           "font-family:'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
           "font-size:13.5px",
@@ -1747,9 +2002,8 @@
         pDoc.body.appendChild(overlay);
 
         const ctx = canvas.getContext("2d");
-        const mesh = buildViewportFractureMesh(vw, vh, impX, impY);
+        const mesh = buildTwoStageFractureMesh(vw, vh, cardBoxVP, impX, impY);
 
-        // Save exact fracture state so the feature page's live crack_handoff component continues seamlessly!
         pWin.__ML_STUDIO_CRACK_STATE__ = {
           eventId: eventId,
           modelId: model.id,
@@ -1760,81 +2014,84 @@
           dpr: dpr,
           impX: impX,
           impY: impY,
+          cardBox: cardBoxVP,
           reducedMotion: reducedMotion,
           mesh: mesh,
+          snapshotCanvas: landingSnapshot,
         };
 
-        const PHASE1_MS = reducedMotion ? 190 : 540;
+        // Timing: 1A Card Crack (0..360ms) -> 1B Pause (360..720ms) -> 1C Full Interface Spread (720..1300ms)
+        const CARD_CRACK_END = reducedMotion ? 130 : 360;
+        const PAUSE_END = reducedMotion ? 260 : 720;
+        const FULL_SPREAD_END = reducedMotion ? 400 : 1300;
         const tStart = performance.now();
 
-        function stepPhase1(now) {
-          const elapsed = now - tStart;
-          const rawP = Math.min(1, elapsed / PHASE1_MS);
-          const p = easeOutCubic(rawP);
-
+        function stepCrackPropagation(now) {
+          const el = now - tStart;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, vw, vh);
 
-          if (reducedMotion) {
-            paintCrackedVeilWithPeek(ctx, vw, vh, mesh, theme, 0.92 * p, 0.35 * p, null);
-            drawCrackNetwork(ctx, mesh, 1, theme, false, null);
-          } else {
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(impX, impY, Math.max(40, p * mesh.maxDist * 1.15), 0, Math.PI * 2);
-            ctx.clip();
-            const veilAlpha = Math.min(0.94, 0.20 + Math.pow(p, 0.85) * 0.74);
-            const snapAlpha = Math.max(0, 1 - rawP * 1.35) * 0.42;
-            paintCrackedVeilWithPeek(
-              ctx, vw, vh, mesh, theme, veilAlpha, 0,
-              { canvas: cardSnap, left: cardLeftVP, top: cardTopVP, width: cardW, height: cardH, alpha: snapAlpha }
-            );
-            ctx.restore();
-
-            if (rawP < 0.55) {
-              const rp = rawP / 0.55;
+          if (el < CARD_CRACK_END) {
+            // STEP 1A: Crisp crack strictly inside the clicked center card (transparent over live DOM!)
+            const p = easeOutCubic(Math.min(1, el / CARD_CRACK_END));
+            if (!reducedMotion && p < 0.75) {
+              const rp = p / 0.75;
               ctx.beginPath();
-              ctx.arc(impX, impY, 12 + rp * 110, 0, Math.PI * 2);
-              ctx.strokeStyle = `rgba(230, 236, 245, ${(1 - rp) * 0.48})`;
+              ctx.arc(impX, impY, 10 + rp * 64, 0, Math.PI * 2);
+              ctx.strokeStyle = `rgba(235, 242, 252, ${(1 - rp) * 0.55})`;
               ctx.lineWidth = 1.8;
               ctx.stroke();
             }
-
-            drawCrackNetwork(ctx, mesh, p, theme, false, null);
-          }
-
-          if (rawP < 1) {
-            requestAnimationFrame(stepPhase1);
+            drawTwoStageGlassCracks(ctx, mesh, p, 0, theme, 0);
+          } else if (el < PAUSE_END) {
+            // STEP 1B: Dramatic Pause right at the card border before spreading!
+            const pauseNorm = (el - CARD_CRACK_END) / Math.max(1, PAUSE_END - CARD_CRACK_END);
+            const pulse = Math.sin(pauseNorm * Math.PI);
+            drawTwoStageGlassCracks(ctx, mesh, 1, 0, theme, pulse);
+          } else if (el < FULL_SPREAD_END) {
+            // STEP 1C: Cracks resume and spiderweb outward across ENTIRE landing interface!
+            const outerP = easeOutCubic(Math.min(1, (el - PAUSE_END) / Math.max(1, FULL_SPREAD_END - PAUSE_END)));
+            drawTwoStageGlassCracks(ctx, mesh, 1, outerP, theme, 0);
           } else {
-            // Paint crisp final Fase 1 locked frame so it stays rock-solid during Streamlit rerun
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            ctx.clearRect(0, 0, vw, vh);
-            paintCrackedVeilWithPeek(ctx, vw, vh, mesh, theme, 0.94, 0.14, null);
-            drawCrackNetwork(ctx, mesh, 1, theme, false, null);
+            // STEP 1 COMPLETE: Lock 1:1 frozen snapshot of the current landing interface + full cracks
+            // so Streamlit can prepare the next feature page behind it with ZERO visual change!
+            ctx.drawImage(landingSnapshot, 0, 0, landingSnapshot.width, landingSnapshot.height, 0, 0, vw, vh);
+            drawTwoStageGlassCracks(ctx, mesh, 1, 1, theme, 0);
 
             promptPill.style.opacity = "1";
             promptPill.style.transform = "translate(-50%, 0)";
 
-            // Screen is now 100% covered by persistent cracked overlay on parentDoc.body -> trigger Streamlit switch!
             emitOpenModel(model.id, eventId);
+            return;
           }
+
+          requestAnimationFrame(stepCrackPropagation);
         }
 
-        requestAnimationFrame(stepPhase1);
+        requestAnimationFrame(stepCrackPropagation);
       }
 
       // =====================================================================
-      // FALLBACK MODE (If parent DOM access is restricted by deployment proxy)
-      // Preserves exact 4-Phase 2-Click Flow inside the Component Stage with Zero Errors
+      // FALLBACK MODE (Strict cross-origin iframe sandbox)
+      // Same exact Card Crack -> Pause -> Full-Stage Spread -> Wait Click 2 -> 5-Wave Glass Shatter
       // =====================================================================
       function launchFallbackStageCrack(cardEl, model, theme, clickEvt, eventId, reducedMotion) {
         const stageRect = stageShell.getBoundingClientRect();
+        const cardRect = cardEl.getBoundingClientRect();
         const w = stageRect.width;
         const h = stageRect.height;
-        const impX = clickEvt && clickEvt.clientX ? Math.max(30, Math.min(w - 30, clickEvt.clientX - stageRect.left)) : w * 0.5;
-        const impY = clickEvt && clickEvt.clientY ? Math.max(30, Math.min(h - 30, clickEvt.clientY - stageRect.top)) : h * 0.52;
+        const cardBox = {
+          left: cardRect.left - stageRect.left,
+          top: cardRect.top - stageRect.top,
+          width: cardRect.width,
+          height: cardRect.height,
+        };
+        const impX = clickEvt && clickEvt.clientX ? Math.max(cardBox.left + 24, Math.min(cardBox.left + cardBox.width - 24, clickEvt.clientX - stageRect.left)) : (cardBox.left + cardBox.width * 0.5);
+        const impY = clickEvt && clickEvt.clientY ? Math.max(cardBox.top + 24, Math.min(cardBox.top + cardBox.height - 24, clickEvt.clientY - stageRect.top)) : (cardBox.top + cardBox.height * 0.78);
 
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const stageSnap = captureLandingViewportSnapshot(null, w, h, dpr);
+
         shatterCanvas.width = Math.max(1, Math.round(w * dpr));
         shatterCanvas.height = Math.max(1, Math.round(h * dpr));
         shatterCanvas.style.display = "block";
@@ -1844,26 +2101,24 @@
 
         if (!reducedMotion) cardEl.classList.add("card-shaking");
 
-        const mesh = buildViewportFractureMesh(w, h, impX, impY);
-        const baseTint = mixRgb({ r: 11, g: 16, b: 25 }, hexToRgb(theme.bg), 0.24);
-        const accentRgb = hexToRgb(theme.border);
+        const mesh = buildTwoStageFractureMesh(w, h, cardBox, impX, impY);
 
         const pill = document.createElement("div");
         pill.style.cssText = [
-          "position:absolute;left:50%;bottom:36px;transform:translateX(-50%);z-index:1001;",
-          "padding:10px 20px;border-radius:9999px;background:rgba(16,22,34,0.92);",
+          "position:absolute;left:50%;bottom:30px;transform:translateX(-50%);z-index:1001;",
+          "padding:10px 20px;border-radius:9999px;background:rgba(12,16,24,0.92);",
           `border:1.4px solid ${theme.border};color:#F2F5FA;font-size:13px;font-weight:600;`,
           "pointer-events:none;opacity:0;transition:opacity 220ms ease;",
         ].join("");
-        pill.textContent = "Klik di mana saja untuk memecahkan layar";
+        pill.textContent = "Klik di mana saja untuk memecahkan kaca";
         stageShell.appendChild(pill);
 
         let phase = "p1";
         let click2At = 0;
         const t0 = performance.now();
-        const P1_MS = reducedMotion ? 180 : 520;
-        const HOLD_MS = 380;
-        const P4_MS = 440;
+        const T_CARD = reducedMotion ? 130 : 360;
+        const T_PAUSE = reducedMotion ? 240 : 700;
+        const T_FULL = reducedMotion ? 380 : 1260;
 
         function startClick2(x2, y2) {
           if (phase !== "p2") return;
@@ -1871,7 +2126,7 @@
           click2At = performance.now();
           pill.style.opacity = "0";
           shatterCanvas.style.cursor = "default";
-          if (!reducedMotion) assignTwoStageShatterWaves(mesh, x2, y2);
+          if (!reducedMotion) assignProgressiveGlassWaves(mesh, x2, y2);
         }
 
         function onStageClick(evt) {
@@ -1893,39 +2148,43 @@
           ctx.clearRect(0, 0, w, h);
 
           if (phase === "p1") {
-            const p = easeOutCubic(Math.min(1, (now - t0) / P1_MS));
-            paintCrackedVeilWithPeek(ctx, w, h, mesh, theme, 0.90 * p, 0, null);
-            drawCrackNetwork(ctx, mesh, p, theme, false, null);
-            if (now - t0 >= P1_MS) {
+            const el = now - t0;
+            if (el < T_CARD) {
+              drawTwoStageGlassCracks(ctx, mesh, easeOutCubic(el / T_CARD), 0, theme, 0);
+            } else if (el < T_PAUSE) {
+              drawTwoStageGlassCracks(ctx, mesh, 1, 0, theme, Math.sin(((el - T_CARD) / (T_PAUSE - T_CARD)) * Math.PI));
+            } else if (el < T_FULL) {
+              drawTwoStageGlassCracks(ctx, mesh, 1, easeOutCubic((el - T_PAUSE) / (T_FULL - T_PAUSE)), theme, 0);
+            } else {
               phase = "p2";
               shatterCanvas.style.cursor = "pointer";
               pill.style.opacity = "1";
+              ctx.drawImage(stageSnap, 0, 0, stageSnap.width, stageSnap.height, 0, 0, w, h);
+              drawTwoStageGlassCracks(ctx, mesh, 1, 1, theme, 0);
             }
           } else if (phase === "p2") {
-            paintCrackedVeilWithPeek(ctx, w, h, mesh, theme, 0.92, 0.72, null);
-            drawCrackNetwork(ctx, mesh, 1, theme, true, null);
+            ctx.drawImage(stageSnap, 0, 0, stageSnap.width, stageSnap.height, 0, 0, w, h);
+            drawTwoStageGlassCracks(ctx, mesh, 1, 1, theme, 0);
           } else if (phase === "p3") {
             const el = now - click2At;
-            const total = reducedMotion ? 240 : (HOLD_MS + P4_MS);
+            const total = reducedMotion ? 260 : 1850;
             if (reducedMotion) {
               ctx.globalAlpha = Math.max(0, 1 - el / total);
-              paintCrackedVeilWithPeek(ctx, w, h, mesh, theme, 0.9, 0.7, null);
+              ctx.drawImage(stageSnap, 0, 0, stageSnap.width, stageSnap.height, 0, 0, w, h);
+              drawTwoStageGlassCracks(ctx, mesh, 1, 1, theme, 0);
             } else {
-              const w2El = el - HOLD_MS;
               mesh.shards.forEach((sh) => {
-                if (sh.wave === 2) {
-                  if (w2El < sh.delay) {
-                    drawSingleShard(ctx, sh, baseTint, accentRgb, sh.sagX, sh.sagY, sh.sagRot, 1, true);
-                  } else {
-                    const tn = Math.min(1, (w2El - sh.delay) / P4_MS);
-                    const ts = (w2El - sh.delay) / 1000;
-                    drawSingleShard(ctx, sh, baseTint, accentRgb, sh.sagX + sh.vx * tn * 0.5, sh.sagY + sh.vy * tn * 0.5 + 0.5 * sh.gravity * ts * ts, sh.sagRot + sh.vRot * ts, Math.max(0, 1 - tn), true);
-                  }
+                if (el < sh.releaseAt) {
+                  const pre = sh.releaseAt - el;
+                  const sp = pre < 130 ? (1 - pre / 130) : 0;
+                  const jitterX = sp > 0 ? Math.sin(el * 0.08 + sh.id) * 1.5 * sp : 0;
+                  drawGlassSnapshotShard(ctx, sh, stageSnap, w, h, jitterX, sp * 1.5, 0, 1, false, sp);
                 } else {
-                  const lt = Math.max(0, el - sh.delay);
-                  const tn = Math.min(1, lt / 420);
+                  const lt = el - sh.releaseAt;
+                  const tn = Math.min(1, lt / 540);
                   const ts = lt / 1000;
-                  drawSingleShard(ctx, sh, baseTint, accentRgb, sh.vx * tn * 0.55, sh.vy * tn * 0.55 + 0.5 * sh.gravity * ts * ts, sh.vRot * ts, Math.max(0, 1 - tn), true);
+                  const alpha = tn < 0.25 ? 1 : Math.max(0, 1 - Math.pow((tn - 0.25) / 0.75, 1.35));
+                  drawGlassSnapshotShard(ctx, sh, stageSnap, w, h, sh.vx * ts * 0.55, sh.vy * ts * 0.55 + 0.5 * sh.gravity * ts * ts, sh.vRot * ts, alpha, true, 0);
                 }
               });
             }
