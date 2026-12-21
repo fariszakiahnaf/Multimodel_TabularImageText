@@ -1494,7 +1494,9 @@
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.translate(cardBox.left, cardBox.top);
         ctx.scale(cardBox.width / 308, cardBox.height / 432);
-        const cardPath = new Path2D(CARD_SILHOUETTE_SVG_PATH);
+        const ownerWin = (ctx.canvas && ctx.canvas.ownerDocument && ctx.canvas.ownerDocument.defaultView) || window;
+        const Path2DCtor = ownerWin.Path2D || Path2D;
+        const cardPath = new Path2DCtor(CARD_SILHOUETTE_SVG_PATH);
         ctx.clip(cardPath);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
@@ -2293,66 +2295,72 @@
       function spawnGlassSplinters(splinters, sh, impX, impY, hScale) {
         const verts = sh.vertices;
         if (!verts || verts.length < 3) return;
-        const count = 2 + (sh.id % 2);
+        // 4-6 crisp crystal glass splinters per shard (~130-160 total across screen!)
+        const count = 4 + (sh.id % 3);
         for (let k = 0; k < count; k++) {
           const vi = Math.floor(seededRand(sh.id * 89 + k * 19) * verts.length);
           const va = verts[vi];
           const vb = verts[(vi + 1) % verts.length];
-          const t = 0.2 + seededRand(sh.id * 97 + k * 23) * 0.6;
+          const t = 0.12 + seededRand(sh.id * 97 + k * 23) * 0.76;
           const x = va[0] + (vb[0] - va[0]) * t;
           const y = va[1] + (vb[1] - va[1]) * t;
           const dx = x - impX;
           const dy = y - impY;
           const d = Math.hypot(dx, dy) || 1;
-          const sz = 4.5 + seededRand(sh.id * 101 + k * 31) * 6.5;
+          const sz = 5.0 + seededRand(sh.id * 101 + k * 31) * 9.5; // 5..14.5px crisp glass chips
+          const tonePick = seededRand(sh.id * 149 + k * 7);
           splinters.push({
             x,
             y,
-            vx: (dx / d) * (130 + seededRand(sh.id * 107 + k) * 180) + (seededRand(k * 43 + sh.id) - 0.5) * 90,
-            vy: (-95 - seededRand(sh.id * 113 + k * 17) * 145) * hScale,
-            g: (1250 + seededRand(sh.id * 127 + k * 7) * 420) * hScale,
+            vx: (dx / d) * (145 + seededRand(sh.id * 107 + k) * 230) + (seededRand(k * 43 + sh.id) - 0.5) * 120,
+            vy: (-110 - seededRand(sh.id * 113 + k * 17) * 185) * hScale,
+            g: (1180 + seededRand(sh.id * 127 + k * 7) * 440) * hScale,
             rot: seededRand(sh.id * 131 + k) * Math.PI * 2,
-            vRot: (seededRand(sh.id * 137 + k) > 0.5 ? 1 : -1) * (4.2 + seededRand(sh.id * 139 + k) * 5.8),
+            vRot: (seededRand(sh.id * 137 + k) > 0.5 ? 1 : -1) * (4.5 + seededRand(sh.id * 139 + k) * 6.5),
             sz,
-            bright: seededRand(sh.id * 149 + k) > 0.42,
+            fill: tonePick > 0.55 ? "#EDF4FE" : (tonePick > 0.22 ? "#9AB7D9" : "#223047"),
             alive: true,
           });
         }
       }
 
-      // Draw 1 solid pre-baked glass shard (STRICTLY globalAlpha = 1.0 — ZERO fade-out!)
+      // Draw 1 solid pre-baked physical glass shard (STRICTLY globalAlpha = 1.0 — ZERO fade-out!)
+      // Includes crystal glass reflection sheen, internal stress cracks, 3D thickness rim, and heavy drop shadow
+      // so EVERY glass shard pops unmistakably even over dark matte backgrounds!
       function drawSolidGlassShard(ctx, sh, dx, dy, rot, tumble, accentRgb, mode, flashAmt) {
         if (!sh.offscreenCanvas) return;
         const isMoving = mode === "falling" || mode === "buckling";
-        const tiltScaleX = mode === "falling" ? (0.80 + 0.20 * Math.abs(Math.cos(tumble))) : 1.0;
+        const tiltScaleX = mode === "falling" ? (0.74 + 0.26 * Math.abs(Math.cos(tumble))) : 1.0;
+        const tiltScaleY = mode === "falling" ? (0.86 + 0.14 * Math.abs(Math.cos(tumble * 0.65 + sh.glintAngle))) : 1.0;
 
         ctx.save();
         ctx.globalAlpha = 1.0; // Strictly 100% solid — NEVER fade out!
         ctx.translate(sh.cx + dx, sh.cy + dy);
         ctx.rotate(rot);
-        if (tiltScaleX !== 1.0) ctx.scale(tiltScaleX, 1.0);
+        if (tiltScaleX !== 1.0 || tiltScaleY !== 1.0) ctx.scale(tiltScaleX, tiltScaleY);
 
-        // Solid physical drop shadow when detaching / falling
+        // 1. Heavy physical drop shadow so breaking glass plates visibly lift off the workspace behind
         if (isMoving) {
-          ctx.shadowColor = "rgba(0, 0, 0, 0.48)";
-          ctx.shadowBlur = mode === "falling" ? 18 : 10;
-          ctx.shadowOffsetX = mode === "falling" ? 5 : 2;
-          ctx.shadowOffsetY = mode === "falling" ? 12 : 5;
+          ctx.shadowColor = "rgba(0, 0, 0, 0.72)";
+          ctx.shadowBlur = mode === "falling" ? 22 : 13;
+          ctx.shadowOffsetX = mode === "falling" ? 6 : 3;
+          ctx.shadowOffsetY = mode === "falling" ? 15 : 7;
         }
 
-        // Blit pre-baked landing-interface shard polygon
+        // 2. Blit pre-baked landing-interface shard polygon
         ctx.drawImage(
           sh.offscreenCanvas,
           0, 0, sh.offscreenCanvas.width, sh.offscreenCanvas.height,
           sh.offsetX, sh.offsetY, sh.bboxW, sh.bboxH
         );
 
-        // Reset shadow for crisp glass bevel & fracture edges
+        // Reset shadow for crisp crystal bevel, sheen & internal fracture lines
         ctx.shadowColor = "transparent";
         ctx.shadowBlur = 0;
         ctx.shadowOffsetX = 0;
         ctx.shadowOffsetY = 0;
 
+        // Trace local shard polygon
         ctx.beginPath();
         for (let k = 0; k < sh.localVertices.length; k++) {
           const [px, py] = sh.localVertices[k];
@@ -2361,37 +2369,64 @@
         }
         ctx.closePath();
 
-        // Subtle sweeping matte glass reflection as shard tumbles (zero neon!)
-        if (isMoving) {
-          const glintPhase = mode === "buckling" ? (0.14 + flashAmt * 0.16) : Math.max(0, Math.sin(tumble + sh.glintAngle) * 0.17);
-          if (glintPhase > 0.02) {
-            const gLen = Math.max(24, sh.maxRadius * 0.9);
-            const sheen = ctx.createLinearGradient(-gLen, -gLen * 0.6, gLen, gLen * 0.6);
-            sheen.addColorStop(0.0, "rgba(230, 236, 245, 0)");
-            sheen.addColorStop(0.46, `rgba(235, 242, 252, ${glintPhase.toFixed(3)})`);
-            sheen.addColorStop(0.54, `rgba(246, 250, 255, ${(glintPhase * 1.15).toFixed(3)})`);
-            sheen.addColorStop(1.0, "rgba(230, 236, 245, 0)");
-            ctx.fillStyle = sheen;
-            ctx.fill();
-          }
+        // 3. Real physical glass specular sheen + frosted glass facet highlight (makes dark glass clearly visible!)
+        ctx.save();
+        ctx.clip();
+        const gLen = Math.max(28, sh.maxRadius * 1.05);
+        const sweepShift = isMoving ? Math.sin(tumble * 1.2 + sh.glintAngle) * gLen * 0.55 : 0;
+        const baseSheen = mode === "buckling"
+          ? (0.24 + flashAmt * 0.24)
+          : (mode === "falling" ? (0.16 + Math.abs(Math.sin(tumble + sh.glintAngle)) * 0.22) : (0.04 + flashAmt * 0.18));
+
+        const sheen = ctx.createLinearGradient(
+          -gLen + sweepShift, -gLen * 0.7,
+          gLen + sweepShift, gLen * 0.7
+        );
+        sheen.addColorStop(0.0, "rgba(218, 234, 255, 0.04)");
+        sheen.addColorStop(0.36, `rgba(222, 236, 255, ${(baseSheen * 0.45).toFixed(3)})`);
+        sheen.addColorStop(0.49, `rgba(246, 251, 255, ${baseSheen.toFixed(3)})`);
+        sheen.addColorStop(0.55, `rgba(205, 224, 248, ${(baseSheen * 0.60).toFixed(3)})`);
+        sheen.addColorStop(1.0, "rgba(180, 206, 240, 0.03)");
+        ctx.fillStyle = sheen;
+        ctx.fillRect(-gLen * 1.3, -gLen * 1.3, gLen * 2.6, gLen * 2.6);
+
+        // Internal hairline glass stress fractures etched across each broken glass shard
+        if (isMoving && sh.localVertices.length >= 3) {
+          const v0 = sh.localVertices[0];
+          const vMid = sh.localVertices[Math.floor(sh.localVertices.length / 2)];
+          ctx.beginPath();
+          ctx.moveTo(v0[0] * 0.92, v0[1] * 0.92);
+          ctx.lineTo(v0[0] * 0.28 + vMid[0] * 0.14, v0[1] * 0.28 + vMid[1] * 0.14);
+          ctx.lineTo(vMid[0] * 0.52, vMid[1] * 0.52);
+          ctx.strokeStyle = "rgba(236, 244, 255, 0.44)";
+          ctx.lineWidth = 1.05;
+          ctx.stroke();
         }
+        ctx.restore();
 
-        // Dark glass thickness crevice border
+        // 4. 3D glass thickness bevel (outer dark edge + inner ice refraction + crisp bright crystal rim!)
         ctx.lineJoin = "round";
-        ctx.strokeStyle = isMoving ? "rgba(5, 8, 15, 0.82)" : "rgba(5, 8, 15, 0.72)";
-        ctx.lineWidth = isMoving ? 3.1 : 2.3;
+
+        // Dark underside glass thickness
+        ctx.strokeStyle = isMoving ? "rgba(4, 7, 14, 0.90)" : "rgba(4, 7, 14, 0.78)";
+        ctx.lineWidth = isMoving ? 3.8 : 2.6;
         ctx.stroke();
 
-        // Crisp ivory / ice-slate beveled glass fracture rim (#E6ECF5 / #94A3B8)
+        // Cool ice-blue refraction rim
+        ctx.strokeStyle = isMoving ? "rgba(154, 186, 224, 0.85)" : "rgba(154, 182, 216, 0.65)";
+        ctx.lineWidth = isMoving ? 2.6 : 1.9;
+        ctx.stroke();
+
+        // Razor-sharp frosted crystal fracture edge (#F0F6FF)
         ctx.strokeStyle = mode === "buckling"
-          ? "rgba(248, 251, 255, 0.98)"
-          : (isMoving ? "rgba(230, 238, 249, 0.94)" : "rgba(222, 232, 246, 0.88)");
-        ctx.lineWidth = mode === "buckling" ? 2.1 : 1.5;
+          ? "rgba(255, 255, 255, 1.0)"
+          : (isMoving ? "rgba(242, 248, 255, 0.98)" : `rgba(232, 241, 252, ${(0.88 + flashAmt * 0.12).toFixed(2)})`);
+        ctx.lineWidth = mode === "buckling" ? 2.6 : (isMoving ? 1.85 : 1.55);
         ctx.stroke();
 
-        // Subtle card-theme matte accent edge on select shards
+        // Subtle card-theme matte tint on select shards
         if (sh.id % 3 === 0) {
-          ctx.strokeStyle = `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, 0.32)`;
+          ctx.strokeStyle = `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, 0.36)`;
           ctx.lineWidth = 0.95;
           ctx.stroke();
         }
@@ -2419,13 +2454,14 @@
           ctx.rotate(sp.rot);
           ctx.beginPath();
           ctx.moveTo(0, -sp.sz);
-          ctx.lineTo(sp.sz * 0.52, sp.sz * 0.42);
-          ctx.lineTo(-sp.sz * 0.44, sp.sz * 0.72);
+          ctx.lineTo(sp.sz * 0.56, sp.sz * 0.35);
+          ctx.lineTo(sp.sz * 0.12, sp.sz * 0.85);
+          ctx.lineTo(-sp.sz * 0.48, sp.sz * 0.52);
           ctx.closePath();
-          ctx.fillStyle = sp.bright ? "#DDE6F4" : "#253146";
+          ctx.fillStyle = sp.fill;
           ctx.fill();
-          ctx.strokeStyle = "#F0F5FC";
-          ctx.lineWidth = 0.85;
+          ctx.strokeStyle = "#FFFFFF";
+          ctx.lineWidth = 0.95;
           ctx.stroke();
           ctx.restore();
         }
@@ -2438,8 +2474,8 @@
       //   -> S2_CARD_PAUSE (650ms)
       //   -> S3_FULL_CRACK_SPREAD (1500ms BFS Voronoi)
       //   -> S4_HOLD_1S (EXACT 1000ms — NO 2nd click!)
-      //   -> S5_GLASS_SHATTER (2.65–2.95s solid glass shatter, zero fade-out!)
-      //   -> DONE (clean zero-flash handoff to live Streamlit feature workspace!)
+      //   -> S5_GLASS_SHATTER (2.65–2.95s REAL solid glass shatter, zero fade-out!)
+      //   -> DONE (synchronized zero-flash handoff to live Streamlit feature workspace!)
       // =====================================================================
       function runAutoGlassShatterEngine(cfg) {
         const {
@@ -2456,6 +2492,7 @@
           impY,
           theme,
           reducedMotion,
+          onShatterStart,
           onDone,
         } = cfg;
 
@@ -2467,11 +2504,12 @@
         const splinters = [];
         const hScale = Math.max(0.65, Math.min(1.35, vh / 900));
 
-        const S1_MS = reducedMotion ? 180 : 700;
-        const S2_MS = reducedMotion ? 220 : 650;
-        const S3_MS = reducedMotion ? 260 : mesh.s3TotalMs; // 1500ms
-        const S4_HOLD_MS = 1000; // EXACT 1-second automatic hold after full crack!
-        const REDUCED_DISSOLVE_MS = 420;
+        // Always execute the full requested glass crack + 1s hold + 2.9s solid shatter!
+        // (When OS prefers-reduced-motion is on, we only calm down micro-shake/tremor — never skip glass shatter!)
+        const S1_MS = 700;
+        const S2_MS = 650;
+        const S3_MS = mesh.s3TotalMs; // 1500ms
+        const S4_HOLD_MS = 1000;      // EXACT 1-second automatic hold after full crack!
 
         let state = FSM.S1_CARD_CRACK;
         let stateStart = winRef.performance.now();
@@ -2534,16 +2572,8 @@
             revealEl.style.display = "block";
             revealEl.style.opacity = "1";
           }
-
-          if (reducedMotion) {
-            canvas.style.transition = `opacity ${REDUCED_DISSOLVE_MS}ms ease`;
-            canvas.style.opacity = "0";
-            addTimer(() => {
-              state = FSM.DONE;
-              stopAll();
-              if (typeof onDone === "function") onDone();
-            }, REDUCED_DISSOLVE_MS + 20);
-            return;
+          if (typeof onShatterStart === "function") {
+            onShatterStart();
           }
 
           scheduleShatterWave(shards, impX, impY, vw, vh);
@@ -2558,8 +2588,8 @@
           ctx.clearRect(0, 0, vw, vh);
 
           if (state === FSM.S1_CARD_CRACK) {
-            const el = now - stateStart;
-            drawS1CardCracksClipped(ctx, mesh, reducedMotion ? 9999 : el, theme, dpr);
+            const el = Math.max(0, now - stateStart);
+            drawS1CardCracksClipped(ctx, mesh, el, theme, dpr);
             if (el >= S1_MS) {
               state = FSM.S2_CARD_PAUSE;
               stateStart = now;
@@ -2568,13 +2598,13 @@
           } else if (state === FSM.S2_CARD_PAUSE) {
             drawS1CardCracksClipped(ctx, mesh, 9999, theme, dpr);
           } else if (state === FSM.S3_FULL_CRACK_SPREAD) {
-            const el = now - stateStart;
-            drawS3OuterCreep(ctx, mesh, reducedMotion ? 9999 : el, theme, dpr);
+            const el = Math.max(0, now - stateStart);
+            drawS3OuterCreep(ctx, mesh, el, theme, dpr);
             if (el >= S3_MS) {
               beginS4Hold1s();
             }
           } else if (state === FSM.S4_HOLD_1S) {
-            const el = now - stateStart;
+            const el = Math.max(0, now - stateStart);
             // Subtle glass tension tremor during the final 160ms right before shattering!
             let jx = 0, jy = 0;
             if (!reducedMotion && el > S4_HOLD_MS - 160) {
@@ -2587,92 +2617,101 @@
             drawS3OuterCreep(ctx, mesh, 9999, theme, dpr);
             ctx.restore();
           } else if (state === FSM.S5_GLASS_SHATTER) {
-            if (reducedMotion) {
-              drawS3OuterCreep(ctx, mesh, 9999, theme, dpr);
-            } else {
-              const s5El = now - stateStart;
-              let aliveShards = 0;
+            const s5El = Math.max(0, now - stateStart);
+            const snapFlash = s5El < 180 ? (1 - s5El / 180) : 0;
+            let aliveShards = 0;
 
-              // Pass 1: Draw all still-intact shards (frozen landing interface + fracture lines)
-              for (let i = 0; i < shards.length; i++) {
-                const sh = shards[i];
-                if (sh.status === "intact") {
-                  if (s5El >= sh.releaseAtMs) {
-                    sh.status = "buckling";
-                    if (!sh.splintersSpawned) {
-                      sh.splintersSpawned = true;
-                      spawnGlassSplinters(splinters, sh, impX, impY, hScale);
-                    }
-                  } else {
-                    aliveShards++;
-                    // Micro stress-rattle right before detaching
-                    const untilBreak = sh.releaseAtMs - s5El;
-                    let rx = 0, ry = 0;
-                    if (untilBreak < 95) {
-                      const f = 1 - untilBreak / 95;
-                      rx = Math.sin(now * 0.14 + sh.id) * 1.2 * f;
-                      ry = Math.cos(now * 0.17 + sh.id) * 1.0 * f;
-                    }
-                    drawSolidGlassShard(ctx, sh, rx, ry, 0, 0, accentRgb, "intact", 0);
+            // Pass 1: Draw all still-intact shards (frozen landing interface + bright crystal fracture edges)
+            for (let i = 0; i < shards.length; i++) {
+              const sh = shards[i];
+              if (sh.status === "intact") {
+                if (s5El >= sh.releaseAtMs) {
+                  sh.status = "buckling";
+                  if (!sh.splintersSpawned) {
+                    sh.splintersSpawned = true;
+                    spawnGlassSplinters(splinters, sh, impX, impY, hScale);
                   }
-                }
-              }
-
-              // Pass 2: Draw buckling shards (110ms glass crack-pop lift + ivory edge flash)
-              for (let i = 0; i < shards.length; i++) {
-                const sh = shards[i];
-                if (sh.status !== "buckling") continue;
-                const bEl = s5El - sh.releaseAtMs;
-                if (bEl >= sh.buckleMs) {
-                  sh.status = "falling";
-                  sh.dx = sh.buckleDx;
-                  sh.dy = sh.buckleDy;
-                  sh.rot = sh.buckleRot;
                 } else {
                   aliveShards++;
-                  const bp = easeOutCubic(Math.max(0, Math.min(1, bEl / sh.buckleMs)));
-                  drawSolidGlassShard(
-                    ctx,
-                    sh,
-                    sh.buckleDx * bp,
-                    sh.buckleDy * bp,
-                    sh.buckleRot * bp,
-                    0,
-                    accentRgb,
-                    "buckling",
-                    1 - bp * 0.4
-                  );
+                  const untilBreak = sh.releaseAtMs - s5El;
+                  let rx = 0, ry = 0;
+                  if (!reducedMotion && untilBreak < 105) {
+                    const f = 1 - untilBreak / 105;
+                    rx = Math.sin(now * 0.14 + sh.id) * 1.4 * f;
+                    ry = Math.cos(now * 0.17 + sh.id) * 1.1 * f;
+                  }
+                  drawSolidGlassShard(ctx, sh, rx, ry, 0, 0, accentRgb, "intact", snapFlash);
                 }
               }
+            }
 
-              // Pass 3: Draw falling solid glass shards (weighty gravity + rotation + ZERO fade-out!)
-              for (let i = 0; i < shards.length; i++) {
-                const sh = shards[i];
-                if (sh.status !== "falling") continue;
-                sh.vy += sh.gravity * dt;
-                sh.dx += sh.vx * dt;
-                sh.dy += sh.vy * dt;
-                sh.rot += sh.vRot * dt;
-                sh.tumble += sh.vTumble * dt;
-
-                if (sh.cy + sh.dy - sh.maxRadius > vh + 120) {
-                  sh.status = "gone";
-                  continue;
-                }
+            // Pass 2: Draw buckling shards (110ms crisp glass crack-pop lift + bright crystal edge flash)
+            for (let i = 0; i < shards.length; i++) {
+              const sh = shards[i];
+              if (sh.status !== "buckling") continue;
+              const bEl = s5El - sh.releaseAtMs;
+              if (bEl >= sh.buckleMs) {
+                sh.status = "falling";
+                sh.dx = sh.buckleDx;
+                sh.dy = sh.buckleDy;
+                sh.rot = sh.buckleRot;
+              } else {
                 aliveShards++;
-                drawSolidGlassShard(ctx, sh, sh.dx, sh.dy, sh.rot, sh.tumble, accentRgb, "falling", 0);
+                const bp = easeOutCubic(Math.max(0, Math.min(1, bEl / sh.buckleMs)));
+                drawSolidGlassShard(
+                  ctx,
+                  sh,
+                  sh.buckleDx * bp,
+                  sh.buckleDy * bp,
+                  sh.buckleRot * bp,
+                  0,
+                  accentRgb,
+                  "buckling",
+                  1 - bp * 0.35
+                );
               }
+            }
 
-              // Pass 4: Solid glass micro-splinters
-              drawGlassSplinters(ctx, splinters, dt, vh);
+            // Pass 3: Draw falling solid glass shards (weighty gravity + 2.5D tumble + crystal sheen + ZERO fade-out!)
+            for (let i = 0; i < shards.length; i++) {
+              const sh = shards[i];
+              if (sh.status !== "falling") continue;
+              sh.vy += sh.gravity * dt;
+              sh.dx += sh.vx * dt;
+              sh.dy += sh.vy * dt;
+              sh.rot += sh.vRot * dt;
+              sh.tumble += sh.vTumble * dt;
 
-              // Complete ONLY when ALL Voronoi shards have fully exited below the viewport!
-              if (aliveShards === 0) {
-                state = FSM.DONE;
-                stopAll();
-                if (typeof onDone === "function") onDone();
-                return;
+              if (sh.cy + sh.dy - sh.maxRadius > vh + 120) {
+                sh.status = "gone";
+                continue;
               }
+              aliveShards++;
+              drawSolidGlassShard(ctx, sh, sh.dx, sh.dy, sh.rot, sh.tumble, accentRgb, "falling", 0);
+            }
+
+            // Pass 4: Crisp crystal glass shockwave ring at moment of impact (0..240ms, matte crystal white, zero neon)
+            if (s5El < 240) {
+              const rp = easeOutCubic(s5El / 240);
+              const rad = 18 + rp * Math.min(vw, vh) * 0.42;
+              ctx.save();
+              ctx.beginPath();
+              ctx.arc(impX, impY, rad, 0, Math.PI * 2);
+              ctx.strokeStyle = `rgba(240, 247, 255, ${((1 - rp) * 0.55).toFixed(3)})`;
+              ctx.lineWidth = Math.max(1, 3.2 * (1 - rp));
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            // Pass 5: Crisp solid glass micro-splinters
+            drawGlassSplinters(ctx, splinters, dt, vh);
+
+            // Complete ONLY when ALL Voronoi shards have fully exited below the viewport!
+            if (aliveShards === 0) {
+              state = FSM.DONE;
+              stopAll();
+              if (typeof onDone === "function") onDone();
+              return;
             }
           }
 
@@ -2699,7 +2738,7 @@
       }
 
       // =====================================================================
-      // PRIMARY MODE (Full 100vw × 100vh Parent Viewport — 100% Self-Contained!)
+      // PRIMARY MODE (Full 100vw × 100vh Parent Viewport — ZERO Flash-Back!)
       // =====================================================================
       function launchPrimaryAutoTransition(host, cardEl, model, theme, clickEvt, eventId, reducedMotion) {
         const { win: pWin, doc: pDoc, frame: frameEl } = host;
@@ -2736,18 +2775,24 @@
           cardEl.classList.add("card-shaking");
         }
 
-        if (!pDoc.getElementById("mlStudioAutoShatterStyles")) {
-          const styleEl = pDoc.createElement("style");
+        let styleEl = pDoc.getElementById("mlStudioAutoShatterStyles");
+        if (!styleEl) {
+          styleEl = pDoc.createElement("style");
           styleEl.id = "mlStudioAutoShatterStyles";
-          styleEl.textContent = `
-            @keyframes mlOverlayAutoDissolve {
-              0%   { opacity: 1; visibility: visible; }
-              55%  { opacity: 1; visibility: visible; }
-              100% { opacity: 0; visibility: hidden; }
-            }
-          `;
           pDoc.head.appendChild(styleEl);
         }
+        styleEl.textContent = `
+          @keyframes mlOverlayQuickFade {
+            0%   { opacity: 1; visibility: visible; }
+            30%  { opacity: 1; visibility: visible; }
+            100% { opacity: 0; visibility: hidden; }
+          }
+          @keyframes mlOverlayLongFailsafe {
+            0%   { opacity: 1; visibility: visible; }
+            86%  { opacity: 1; visibility: visible; }
+            100% { opacity: 0; visibility: hidden; }
+          }
+        `;
 
         const overlay = pDoc.createElement("div");
         overlay.id = "mlStudioCrackOverlay";
@@ -2789,13 +2834,47 @@
 
         pDoc.body.appendChild(overlay);
 
+        let watchInterval = null;
         let removeTimer = null;
+        let fadeTriggered = false;
+
+        function triggerSynchronizedFadeOut() {
+          if (fadeTriggered) return;
+          fadeTriggered = true;
+          if (watchInterval !== null) {
+            try { pWin.clearInterval(watchInterval); } catch (_e) {}
+            watchInterval = null;
+          }
+          try {
+            overlay.style.pointerEvents = "none";
+            overlay.style.animation = "none";
+            void overlay.offsetHeight;
+            // Pure parent-document CSS animation: holds ~95ms while React paints the live feature page,
+            // then dissolves smoothly to invisible & hidden (100% immune to iframe unmount & CSP!)
+            overlay.style.animation = "mlOverlayQuickFade 320ms ease-out forwards";
+          } catch (_e) {}
+          removeTimer = pWin.setTimeout(() => {
+            try { overlay.remove(); } catch (_e) {}
+          }, 380);
+        }
+
+        function onIframePageHide() {
+          triggerSynchronizedFadeOut();
+        }
 
         function destroyOverlayNow() {
+          if (watchInterval !== null) {
+            try { pWin.clearInterval(watchInterval); } catch (_e) {}
+            watchInterval = null;
+          }
           if (removeTimer !== null) {
             try { pWin.clearTimeout(removeTimer); } catch (_e) {}
             removeTimer = null;
           }
+          try {
+            window.removeEventListener("pagehide", onIframePageHide);
+            window.removeEventListener("unload", onIframePageHide);
+          } catch (_e) {}
           try { engine.destroy(); } catch (_e) {}
           try { overlay.remove(); } catch (_e) {}
         }
@@ -2814,22 +2893,31 @@
           impY,
           theme,
           reducedMotion,
+          onShatterStart: () => {
+            // Also replace the carousel iframe interior with the matte reveal preview
+            // so the old carousel cards can NEVER flash back under any timing condition!
+            stageShell.style.opacity = "0";
+          },
           onDone: () => {
             // 1. Release pointer events IMMEDIATELY so the live feature workspace is NEVER blocked!
             overlay.style.pointerEvents = "none";
             canvas.style.display = "none";
 
-            // 2. Run pure parent-document CSS dissolve (100% immune to iframe unmount & CSP!)
-            //    Holds crisp reveal backdrop ~290ms while Streamlit swaps DOM, then dissolves cleanly to hidden.
-            overlay.style.animation = "mlOverlayAutoDissolve 560ms ease-out forwards";
+            // 2. Keep revealLayer solid until Streamlit ACTUALLY unmounts this carousel iframe!
+            //    Long 4s pure-CSS failsafe guarantees overlay can NEVER get stuck even if pagehide doesn't fire.
+            overlay.style.animation = "mlOverlayLongFailsafe 4000ms ease-out forwards";
 
-            // 3. Emit open_model so Streamlit switches immediately into the real live feature workspace!
+            // 3. Synchronize fade-out to the EXACT millisecond Streamlit swaps carousel -> feature DOM!
+            window.addEventListener("pagehide", onIframePageHide, { once: true });
+            window.addEventListener("unload", onIframePageHide, { once: true });
+            watchInterval = pWin.setInterval(() => {
+              if (!frameEl || !frameEl.isConnected) {
+                triggerSynchronizedFadeOut();
+              }
+            }, 35);
+
+            // 4. Emit open_model so Streamlit renders the real live feature workspace!
             emitOpenModel(model.id, eventId);
-
-            // 4. Best-effort DOM cleanup once CSS dissolve finishes (plus cleanupOrphanOverlay on return)
-            removeTimer = pWin.setTimeout(() => {
-              try { overlay.remove(); } catch (_e) {}
-            }, 620);
           },
         });
 
@@ -2905,14 +2993,9 @@
           theme,
           reducedMotion,
           onDone: () => {
+            // Keep revealBackdrop solidly covering old carousel until Streamlit unmounts this iframe (ZERO flash-back!)
             shatterCanvas.style.display = "none";
             emitOpenModel(model.id, eventId);
-            setTimeout(() => {
-              if (revealBackdrop.isConnected) {
-                revealBackdrop.remove();
-                isShattering = false;
-              }
-            }, 2200);
           },
         });
       }
@@ -2968,6 +3051,7 @@
           initialized = true;
           lastModelsJson = incomingJson;
           isShattering = false;
+          stageShell.style.opacity = "1";
           stageShell.classList.remove("stage-shattering");
           shatterCanvas.style.display = "none";
           cleanupOrphanOverlay();
