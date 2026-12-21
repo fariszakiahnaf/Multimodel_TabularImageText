@@ -2093,125 +2093,8 @@
       }
 
       // =====================================================================
-      // DESTINATION FEATURE WORKSPACE BACKDROP (Visible directly behind the
-      // transparent shattering glass canvas — matches Screen 02 editorial matte!)
-      // =====================================================================
-      function buildRevealBackdropHTML(model, theme, includeTopbar, isCompact) {
-        const rgb = hexToRgb(theme.border);
-        const softBorder = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.36)`;
-        const navHTML = includeTopbar
-          ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px clamp(16px,2.8vw,34px);border-bottom:1px solid rgba(255,255,255,0.07);">
-              <div style="display:flex;align-items:center;gap:10px;">
-                <span style="width:36px;height:36px;border-radius:12px;background:#171E2E;border:1px solid rgba(255,255,255,0.12);display:inline-flex;align-items:center;justify-content:center;color:#B4C4DC;">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-                </span>
-                <div>
-                  <div style="font-weight:800;font-size:15px;letter-spacing:0.03em;color:#F3F5F8;line-height:1.15;">ML STUDIO</div>
-                  <div style="font-size:11.5px;color:#8693A8;">Modul 6 &bull; Web Model Deployment</div>
-                </div>
-              </div>
-              ${isCompact ? "" : `<div style="display:inline-flex;align-items:center;gap:4px;padding:4px 5px;border-radius:9999px;background:#141A26;border:1px solid rgba(255,255,255,0.10);">
-                <span style="padding:7px 18px;border-radius:9999px;font-size:13px;font-weight:600;color:#9AA6BA;">Pilih Fitur</span>
-                <span style="padding:7px 18px;border-radius:9999px;font-size:13px;font-weight:600;color:#9AA6BA;">Ringkasan Model</span>
-              </div>`}
-              <span style="display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:9999px;background:#141A26;border:1px solid rgba(255,255,255,0.11);font-size:12px;font-weight:600;color:#D2DBE8;">
-                <span style="width:8px;height:8px;border-radius:50%;background:#4AA88D;"></span>4 Model Aktif
-              </span>
-            </div>`
-          : "";
-
-        const modelListHTML = modelsData
-          .map((item) => {
-            const isAct = item.id === model.id;
-            const bg = isAct ? theme.bg : "#141A26";
-            const bd = isAct ? theme.border : "rgba(255,255,255,0.10)";
-            const col = isAct ? "#FFFFFF" : "#B8C4D8";
-            return `<div style="padding:10px 14px;border-radius:9999px;background:${bg};border:${isAct ? "1.6px" : "1px"} solid ${bd};color:${col};font-size:12.5px;font-weight:${isAct ? "700" : "600"};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${isAct ? "● " : ""}${escapeHtml(item.num)}. ${escapeHtml(item.short_name)}</div>`;
-          })
-          .join("");
-
-        const railHTML = isCompact
-          ? ""
-          : `<div style="display:flex;flex-direction:column;gap:8px;">
-              <div style="background:${theme.bgDeep};border:1px solid ${softBorder};border-radius:18px;padding:14px;">
-                <div style="font-size:10.5px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:${theme.tagColor};">${escapeHtml(model.tag)}</div>
-                <div style="font-family:'Fraunces',Georgia,serif;font-size:16px;font-weight:600;color:#F4F6FA;margin-top:3px;">${escapeHtml(model.short_name)}</div>
-              </div>
-              <div style="font-size:10.5px;font-weight:700;letter-spacing:0.1em;color:#79869C;text-transform:uppercase;margin-top:6px;">MENU FITUR</div>
-              <div style="padding:10px 14px;border-radius:9999px;background:${theme.cta};border:1.5px solid rgba(255,255,255,0.22);color:#FFFFFF;font-size:13px;font-weight:700;">● Coba Prediksi</div>
-              <div style="padding:10px 14px;border-radius:9999px;background:#141A26;border:1px solid rgba(255,255,255,0.10);color:#B8C4D8;font-size:13px;font-weight:600;">Uji Batch</div>
-              <div style="padding:10px 14px;border-radius:9999px;background:#141A26;border:1px solid rgba(255,255,255,0.10);color:#B8C4D8;font-size:13px;font-weight:600;">Evaluasi Model</div>
-              <div style="font-size:10.5px;font-weight:700;letter-spacing:0.1em;color:#79869C;text-transform:uppercase;margin-top:10px;">PINDAH MODEL</div>
-              ${modelListHTML}
-            </div>`;
-
-        return `
-          <div style="position:relative;width:100%;height:100%;background:#0C1018;color:#F2F4F8;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,sans-serif;overflow:hidden;">
-            <svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;" aria-hidden="true">
-              <circle cx="720" cy="470" r="310" fill="none" stroke="#FFFFFF" stroke-opacity="0.045" stroke-width="1"/>
-              <circle cx="720" cy="470" r="470" fill="none" stroke="#FFFFFF" stroke-opacity="0.038" stroke-width="1"/>
-              <circle cx="720" cy="470" r="640" fill="none" stroke="#FFFFFF" stroke-opacity="0.03" stroke-width="1"/>
-            </svg>
-            <div style="position:relative;z-index:2;max-width:1360px;margin:0 auto;height:100%;display:flex;flex-direction:column;">
-              ${navHTML}
-              <div style="padding:14px clamp(16px,2.8vw,34px);flex:1;display:flex;flex-direction:column;gap:14px;min-height:0;">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-                  <span style="display:inline-flex;align-items:center;gap:8px;padding:6px 15px;border-radius:9999px;background:#141A26;border:1px solid rgba(255,255,255,0.09);font-size:13px;color:#8F9BB0;">
-                    Pilih Fitur &rsaquo; <strong style="color:#F4F6FA;">${escapeHtml(model.title)}</strong>
-                  </span>
-                  <span style="padding:8px 18px;border-radius:9999px;background:#141A26;border:1px solid rgba(255,255,255,0.12);font-size:13px;font-weight:600;color:#DCE4F0;">
-                    &larr; Kembali ke Fitur
-                  </span>
-                </div>
-                <div style="display:grid;grid-template-columns:${isCompact ? "1fr" : "minmax(190px,23%) 1fr"};gap:22px;flex:1;min-height:0;">
-                  ${railHTML}
-                  <div style="display:flex;flex-direction:column;gap:14px;min-width:0;">
-                    <div style="background:#131823;border:1px solid rgba(255,255,255,0.10);border-radius:20px;padding:18px 22px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
-                      <div style="flex:1;min-width:180px;">
-                        <div style="font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:${theme.tagColor};">${escapeHtml(model.tag)}</div>
-                        <div style="font-family:'Fraunces',Georgia,serif;font-size:clamp(21px,2.4vw,30px);font-weight:600;color:#F4F6FA;margin-top:3px;">${escapeHtml(model.title)}</div>
-                        <div style="font-size:13px;color:#A5B1C4;margin-top:5px;line-height:1.45;">${escapeHtml(model.hint || "")}</div>
-                      </div>
-                      <div style="display:flex;gap:10px;">
-                        <div style="padding:10px 16px;border-radius:16px;background:#0F141F;border:1px solid rgba(255,255,255,0.09);text-align:center;">
-                          <div style="font-size:10px;color:#8894A8;font-weight:700;letter-spacing:0.08em;">AKURASI</div>
-                          <div style="font-size:15px;font-weight:700;color:#F4F6FA;margin-top:2px;">${escapeHtml(model.acc)}</div>
-                        </div>
-                        <div style="padding:10px 16px;border-radius:16px;background:#0F141F;border:1px solid rgba(255,255,255,0.09);text-align:center;">
-                          <div style="font-size:10px;color:#8894A8;font-weight:700;letter-spacing:0.08em;">UJI</div>
-                          <div style="font-size:15px;font-weight:700;color:#F4F6FA;margin-top:2px;">${escapeHtml(model.input_mode)}</div>
-                        </div>
-                      </div>
-                    </div>
-                    <div style="background:#121824;border:1px solid ${softBorder};border-radius:18px;padding:15px 18px;">
-                      <div style="font-size:12px;font-weight:700;color:${theme.tagColor};margin-bottom:8px;">Panduan Singkat — Membuka Workspace Model...</div>
-                      <div style="display:grid;grid-template-columns:${isCompact ? "1fr" : "repeat(3,1fr)"};gap:10px;">
-                        <div style="height:44px;border-radius:12px;background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.06);"></div>
-                        ${isCompact ? "" : `<div style="height:44px;border-radius:12px;background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.06);"></div>
-                        <div style="height:44px;border-radius:12px;background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.06);"></div>`}
-                      </div>
-                    </div>
-                    <div style="display:grid;grid-template-columns:${isCompact ? "1fr" : "1.1fr 1fr"};gap:16px;flex:1;min-height:130px;">
-                      <div style="background:#131823;border:1px solid rgba(255,255,255,0.09);border-radius:20px;padding:18px;display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
-                        <div style="font-size:14px;font-weight:700;color:#DCE4F0;">1. Pengaturan Input Model</div>
-                        <div style="height:42px;border-radius:9999px;background:${theme.cta};opacity:0.9;"></div>
-                      </div>
-                      <div style="background:#131823;border:1px solid rgba(255,255,255,0.09);border-radius:20px;padding:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;">
-                        <div style="width:44px;height:44px;border-radius:50%;background:${theme.bg};border:1px solid ${theme.border};"></div>
-                        <div style="font-size:14px;font-weight:700;color:#DCE4F0;">2. Siap Menjalankan Prediksi</div>
-                        <div style="font-size:12px;color:#8693A8;">Interface fitur siap digunakan sesaat lagi.</div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        `;
-      }
-
-      // =====================================================================
       // SOLID PHYSICAL GLASS SHATTER SCHEDULER (Calibrated to 2.65–2.95s!)
+      //   - Zero display clone: shatters directly over the REAL live interface!
       //   - Zero fade-out (globalAlpha = 1.0 until shard exits below vh + 120)
       //   - Cascading outward glass break + 110ms buckle + solid micro-splinters
       // =====================================================================
@@ -2469,20 +2352,21 @@
       }
 
       // =====================================================================
-      // UNIFIED 1-CLICK AUTOMATIC TRANSITION RUNNER (Works in BOTH Primary & Fallback!)
+      // UNIFIED 1-CLICK AUTOMATIC TRANSITION RUNNER (ZERO DISPLAY CLONE!)
       //   S1_CARD_CRACK (700ms, strict card clip)
       //   -> S2_CARD_PAUSE (650ms)
-      //   -> S3_FULL_CRACK_SPREAD (1500ms BFS Voronoi)
-      //   -> S4_HOLD_1S (EXACT 1000ms — NO 2nd click!)
-      //   -> S5_GLASS_SHATTER (2.65–2.95s REAL solid glass shatter, zero fade-out!)
-      //   -> DONE (synchronized zero-flash handoff to live Streamlit feature workspace!)
+      //   -> S3_FULL_CRACK_SPREAD (1500ms BFS Voronoi; triggers REAL Streamlit feature
+      //      render silently behind the opaque cracked landing shards!)
+      //   -> S4_HOLD_1S (EXACT 1000ms — waits until REAL feature DOM is ready if needed!)
+      //   -> S5_GLASS_SHATTER (2.65–2.95s REAL solid glass shatter directly over the
+      //      REAL live Streamlit feature interface, ZERO fade-out, ZERO display clone!)
+      //   -> DONE (removes overlay immediately — real interface is already live!)
       // =====================================================================
       function runAutoGlassShatterEngine(cfg) {
         const {
           winRef,
           docRef,
           canvas,
-          revealEl,
           landingSnapshot,
           vw,
           vh,
@@ -2492,6 +2376,8 @@
           impY,
           theme,
           reducedMotion,
+          onS3Covered,
+          isRealFeatureReady,
           onShatterStart,
           onDone,
         } = cfg;
@@ -2510,12 +2396,14 @@
         const S2_MS = 650;
         const S3_MS = mesh.s3TotalMs; // 1500ms
         const S4_HOLD_MS = 1000;      // EXACT 1-second automatic hold after full crack!
+        const MAX_EXTRA_WAIT_MS = 2500;
 
         let state = FSM.S1_CARD_CRACK;
         let stateStart = winRef.performance.now();
         let lastFrameTime = stateStart;
         let rafId = null;
         let timers = [];
+        let intervals = [];
         let destroyed = false;
 
         function addTimer(fn, ms) {
@@ -2536,6 +2424,10 @@
             try { winRef.clearTimeout(id); } catch (_e) {}
           });
           timers = [];
+          intervals.forEach((id) => {
+            try { winRef.clearInterval(id); } catch (_e) {}
+          });
+          intervals = [];
         }
 
         function beginS3() {
@@ -2550,6 +2442,12 @@
 
           state = FSM.S3_FULL_CRACK_SPREAD;
           stateStart = winRef.performance.now();
+
+          // Paint first opaque frame immediately, then emit open_model after 40ms
+          // so Streamlit renders the REAL live feature interface silently behind the opaque glass!
+          if (typeof onS3Covered === "function") {
+            addTimer(() => onS3Covered(), 40);
+          }
         }
 
         function beginS4Hold1s() {
@@ -2558,20 +2456,33 @@
 
           // Exact 1000ms automatic wait — NO second user click needed!
           addTimer(() => {
-            beginS5GlassShatter();
+            if (typeof isRealFeatureReady !== "function" || isRealFeatureReady()) {
+              beginS5GlassShatter();
+              return;
+            }
+            // If Cloud rerun took slightly longer than 2.5s, hold cracked glass briefly
+            // until the REAL live feature workspace is mounted in DOM!
+            const waitStart = winRef.performance.now();
+            const pollId = winRef.setInterval(() => {
+              if (destroyed) {
+                try { winRef.clearInterval(pollId); } catch (_e) {}
+                return;
+              }
+              if (isRealFeatureReady() || (winRef.performance.now() - waitStart) >= MAX_EXTRA_WAIT_MS) {
+                try { winRef.clearInterval(pollId); } catch (_e) {}
+                beginS5GlassShatter();
+              }
+            }, 40);
+            intervals.push(pollId);
           }, S4_HOLD_MS);
         }
 
         function beginS5GlassShatter() {
+          if (state === FSM.S5_GLASS_SHATTER || destroyed) return;
           state = FSM.S5_GLASS_SHATTER;
           stateStart = winRef.performance.now();
           lastFrameTime = stateStart;
 
-          // Expose the crisp dark matte destination feature workspace directly behind the transparent canvas!
-          if (revealEl) {
-            revealEl.style.display = "block";
-            revealEl.style.opacity = "1";
-          }
           if (typeof onShatterStart === "function") {
             onShatterStart();
           }
@@ -2738,7 +2649,10 @@
       }
 
       // =====================================================================
-      // PRIMARY MODE (Full 100vw × 100vh Parent Viewport — ZERO Flash-Back!)
+      // PRIMARY MODE (Full 100vw × 100vh Transparent Canvas over REAL LIVE UI!)
+      //   - ZERO display clone!
+      //   - Persistent carousel slot keeps this iframe alive at 60 FPS while
+      //     Streamlit renders the REAL destination feature page directly behind!
       // =====================================================================
       function launchPrimaryAutoTransition(host, cardEl, model, theme, clickEvt, eventId, reducedMotion) {
         const { win: pWin, doc: pDoc, frame: frameEl } = host;
@@ -2775,25 +2689,7 @@
           cardEl.classList.add("card-shaking");
         }
 
-        let styleEl = pDoc.getElementById("mlStudioAutoShatterStyles");
-        if (!styleEl) {
-          styleEl = pDoc.createElement("style");
-          styleEl.id = "mlStudioAutoShatterStyles";
-          pDoc.head.appendChild(styleEl);
-        }
-        styleEl.textContent = `
-          @keyframes mlOverlayQuickFade {
-            0%   { opacity: 1; visibility: visible; }
-            30%  { opacity: 1; visibility: visible; }
-            100% { opacity: 0; visibility: hidden; }
-          }
-          @keyframes mlOverlayLongFailsafe {
-            0%   { opacity: 1; visibility: visible; }
-            86%  { opacity: 1; visibility: visible; }
-            100% { opacity: 0; visibility: hidden; }
-          }
-        `;
-
+        // Transparent overlay containing ONLY the shattering glass canvas (ZERO display clone!)
         const overlay = pDoc.createElement("div");
         overlay.id = "mlStudioCrackOverlay";
         overlay.style.cssText = [
@@ -2808,82 +2704,27 @@
           "background:transparent",
         ].join(";");
 
-        // Layer 1 (behind canvas): Crisp matte destination feature workspace preview!
-        const revealLayer = pDoc.createElement("div");
-        revealLayer.id = "mlStudioRevealLayer";
-        revealLayer.style.cssText = [
-          "position:absolute",
-          "inset:0",
-          "width:100vw",
-          "height:100vh",
-          "z-index:1",
-          "display:none",
-          "opacity:1",
-          "pointer-events:none",
-        ].join(";");
-        revealLayer.innerHTML = buildRevealBackdropHTML(model, theme, true, vw < 760);
-        overlay.appendChild(revealLayer);
-
-        // Layer 2 (front): Transparent full-viewport glass crack & shatter canvas!
         const canvas = pDoc.createElement("canvas");
         canvas.id = "mlStudioCrackCanvas";
         canvas.width = Math.max(1, Math.round(vw * dpr));
         canvas.height = Math.max(1, Math.round(vh * dpr));
-        canvas.style.cssText = "position:absolute;inset:0;width:100vw;height:100vh;z-index:2;display:block;background:transparent;pointer-events:none;";
+        canvas.style.cssText = "position:absolute;inset:0;width:100vw;height:100vh;display:block;background:transparent;pointer-events:none;";
         overlay.appendChild(canvas);
 
         pDoc.body.appendChild(overlay);
 
-        let watchInterval = null;
-        let removeTimer = null;
-        let fadeTriggered = false;
-
-        function triggerSynchronizedFadeOut() {
-          if (fadeTriggered) return;
-          fadeTriggered = true;
-          if (watchInterval !== null) {
-            try { pWin.clearInterval(watchInterval); } catch (_e) {}
-            watchInterval = null;
-          }
-          try {
-            overlay.style.pointerEvents = "none";
-            overlay.style.animation = "none";
-            void overlay.offsetHeight;
-            // Pure parent-document CSS animation: holds ~95ms while React paints the live feature page,
-            // then dissolves smoothly to invisible & hidden (100% immune to iframe unmount & CSP!)
-            overlay.style.animation = "mlOverlayQuickFade 320ms ease-out forwards";
-          } catch (_e) {}
-          removeTimer = pWin.setTimeout(() => {
-            try { overlay.remove(); } catch (_e) {}
-          }, 380);
-        }
-
-        function onIframePageHide() {
-          triggerSynchronizedFadeOut();
-        }
+        let emittedOpen = false;
 
         function destroyOverlayNow() {
-          if (watchInterval !== null) {
-            try { pWin.clearInterval(watchInterval); } catch (_e) {}
-            watchInterval = null;
-          }
-          if (removeTimer !== null) {
-            try { pWin.clearTimeout(removeTimer); } catch (_e) {}
-            removeTimer = null;
-          }
-          try {
-            window.removeEventListener("pagehide", onIframePageHide);
-            window.removeEventListener("unload", onIframePageHide);
-          } catch (_e) {}
           try { engine.destroy(); } catch (_e) {}
           try { overlay.remove(); } catch (_e) {}
+          isShattering = false;
         }
 
         const engine = runAutoGlassShatterEngine({
           winRef: pWin,
           docRef: pDoc,
           canvas,
-          revealEl: revealLayer,
           landingSnapshot,
           vw,
           vh,
@@ -2893,31 +2734,42 @@
           impY,
           theme,
           reducedMotion,
+          onS3Covered: () => {
+            // Canvas is now 100% covered by opaque pre-baked landing shards:
+            // trigger Streamlit to silently render the REAL live feature interface directly underneath!
+            if (!emittedOpen) {
+              emittedOpen = true;
+              emitOpenModel(model.id, eventId);
+            }
+          },
+          isRealFeatureReady: () => {
+            try {
+              const titleEl = pDoc.querySelector(".ws-header .ws-title");
+              const crumbEl = pDoc.querySelector(".crumb-bar");
+              if (!titleEl || !crumbEl) return false;
+              return titleEl.textContent.trim().toLowerCase() === String(model.title || "").trim().toLowerCase();
+            } catch (_e) {
+              return true;
+            }
+          },
           onShatterStart: () => {
-            // Also replace the carousel iframe interior with the matte reveal preview
-            // so the old carousel cards can NEVER flash back under any timing condition!
-            stageShell.style.opacity = "0";
+            // Ensure the real live feature workspace underneath is scrolled cleanly to the top before shards break!
+            try {
+              pWin.scrollTo(0, 0);
+              const mainScroll = pDoc.querySelector('[data-testid="stAppViewContainer"], section.main');
+              if (mainScroll) mainScroll.scrollTop = 0;
+            } catch (_e) {}
           },
           onDone: () => {
-            // 1. Release pointer events IMMEDIATELY so the live feature workspace is NEVER blocked!
+            // All glass shards have exited below the viewport: remove transparent overlay immediately!
+            // The REAL live Streamlit feature interface underneath is ALREADY visible & 100% interactive!
             overlay.style.pointerEvents = "none";
-            canvas.style.display = "none";
-
-            // 2. Keep revealLayer solid until Streamlit ACTUALLY unmounts this carousel iframe!
-            //    Long 4s pure-CSS failsafe guarantees overlay can NEVER get stuck even if pagehide doesn't fire.
-            overlay.style.animation = "mlOverlayLongFailsafe 4000ms ease-out forwards";
-
-            // 3. Synchronize fade-out to the EXACT millisecond Streamlit swaps carousel -> feature DOM!
-            window.addEventListener("pagehide", onIframePageHide, { once: true });
-            window.addEventListener("unload", onIframePageHide, { once: true });
-            watchInterval = pWin.setInterval(() => {
-              if (!frameEl || !frameEl.isConnected) {
-                triggerSynchronizedFadeOut();
-              }
-            }, 35);
-
-            // 4. Emit open_model so Streamlit renders the real live feature workspace!
-            emitOpenModel(model.id, eventId);
+            try { overlay.remove(); } catch (_e) {}
+            isShattering = false;
+            try { cardEl.classList.remove("card-shaking"); } catch (_e) {}
+            if (pWin.__ML_STUDIO_CRACK_CONTROLLER__) {
+              delete pWin.__ML_STUDIO_CRACK_CONTROLLER__;
+            }
           },
         });
 
@@ -2925,7 +2777,7 @@
       }
 
       // =====================================================================
-      // FALLBACK MODE (Strict cross-origin sandbox — identical 1-click flow inside stage!)
+      // FALLBACK MODE (Strict cross-origin sandbox — no display clone)
       // =====================================================================
       function launchFallbackAutoTransition(cardEl, model, theme, clickEvt, eventId, reducedMotion) {
         const stageRect = stageShell.getBoundingClientRect();
@@ -2952,37 +2804,16 @@
           cardEl.classList.add("card-shaking");
         }
 
-        const oldBackdrop = document.getElementById("mlFallbackRevealBackdrop");
-        if (oldBackdrop) oldBackdrop.remove();
-
-        const revealBackdrop = document.createElement("div");
-        revealBackdrop.id = "mlFallbackRevealBackdrop";
-        revealBackdrop.style.cssText = [
-          "position:absolute",
-          "inset:0",
-          "width:100%",
-          "height:100%",
-          "z-index:998",
-          "display:none",
-          "opacity:1",
-          "pointer-events:none",
-          "overflow:hidden",
-        ].join(";");
-        revealBackdrop.innerHTML = buildRevealBackdropHTML(model, theme, false, w < 720);
-        stageShell.appendChild(revealBackdrop);
-
         shatterCanvas.width = Math.max(1, Math.round(w * dpr));
         shatterCanvas.height = Math.max(1, Math.round(h * dpr));
         shatterCanvas.style.display = "block";
         shatterCanvas.style.opacity = "1";
-        shatterCanvas.style.transition = "";
         shatterCanvas.style.pointerEvents = "none";
 
         runAutoGlassShatterEngine({
           winRef: window,
           docRef: document,
           canvas: shatterCanvas,
-          revealEl: revealBackdrop,
           landingSnapshot: stageSnap,
           vw: w,
           vh: h,
@@ -2992,9 +2823,14 @@
           impY,
           theme,
           reducedMotion,
+          onShatterStart: () => {
+            Array.from(stageShell.children).forEach((ch) => {
+              if (ch !== shatterCanvas) ch.style.visibility = "hidden";
+            });
+          },
           onDone: () => {
-            // Keep revealBackdrop solidly covering old carousel until Streamlit unmounts this iframe (ZERO flash-back!)
             shatterCanvas.style.display = "none";
+            isShattering = false;
             emitOpenModel(model.id, eventId);
           },
         });
@@ -3035,11 +2871,15 @@
       }
 
       let lastModelsJson = "";
+      let isHostVisible = true;
       window.addEventListener("message", (event) => {
         const data = event.data;
         if (!data || data.type !== "streamlit:render") return;
 
         const args = data.args || {};
+        const wasVisible = isHostVisible;
+        isHostVisible = args.visible !== false;
+
         const incomingJson = Array.isArray(args.models) ? JSON.stringify(args.models) : "";
         if (Array.isArray(args.models) && args.models.length > 0) {
           modelsData = args.models;
@@ -3056,20 +2896,43 @@
           shatterCanvas.style.display = "none";
           cleanupOrphanOverlay();
           renderDeckDOM();
-        } else if (!isShattering && incomingJson && incomingJson !== lastModelsJson) {
+        } else if (isHostVisible && !wasVisible) {
+          // Returned from feature/summary back to landing carousel: cleanly restore carousel UI!
+          if (typeof args.initial_index === "number") {
+            activeIdx = ((args.initial_index % modelsData.length) + modelsData.length) % modelsData.length;
+          }
+          isShattering = false;
+          stageShell.style.opacity = "1";
+          stageShell.classList.remove("stage-shattering");
+          shatterCanvas.style.display = "none";
+          Array.from(stageShell.children).forEach((ch) => {
+            if (ch !== shatterCanvas) ch.style.visibility = "";
+          });
+          cardsDeck.querySelectorAll(".card-shaking").forEach((el) => el.classList.remove("card-shaking"));
+          cleanupOrphanOverlay();
+          syncPositions();
+          setTimeout(updateFrameHeight, 40);
+          setTimeout(updateFrameHeight, 160);
+        } else if (isHostVisible && !isShattering && incomingJson && incomingJson !== lastModelsJson) {
           lastModelsJson = incomingJson;
           renderDeckDOM();
         }
-        setTimeout(updateFrameHeight, 60);
+        if (isHostVisible) {
+          setTimeout(updateFrameHeight, 60);
+        }
       });
 
       cleanupOrphanOverlay();
       renderDeckDOM();
       if (typeof ResizeObserver !== "undefined") {
-        const ro = new ResizeObserver(() => updateFrameHeight());
+        const ro = new ResizeObserver(() => {
+          if (isHostVisible) updateFrameHeight();
+        });
         ro.observe(stageShell);
       }
-      window.addEventListener("resize", () => updateFrameHeight());
+      window.addEventListener("resize", () => {
+        if (isHostVisible) updateFrameHeight();
+      });
       window.addEventListener("load", () => {
         sendToStreamlit("streamlit:componentReady", { apiVersion: 1 });
         setTimeout(updateFrameHeight, 80);

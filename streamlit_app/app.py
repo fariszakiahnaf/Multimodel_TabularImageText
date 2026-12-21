@@ -1379,37 +1379,6 @@ def go_home_carousel() -> None:
     st.rerun()
 
 
-if st.session_state.app_view == "feature":
-    _ac = MODEL_CARDS[st.session_state.active_model]
-    _ak = st.session_state.active_model
-    _st = st.session_state.feature_subtab
-    st.markdown(
-        f"<style>"
-        f":root{{"
-        f"--theme-cta:{_ac['cta']};"
-        f"--theme-accent:{_ac['accent']};"
-        f"--theme-accent-soft:{_ac['accent_soft']};"
-        f"--theme-bg:{_ac['bg']};"
-        f"--theme-panel:{_ac['panel']};"
-        f"--theme-border-soft:{_ac['border_soft']};"
-        f"}}"
-        f".st-key-rail_tab_{_st} button{{"
-        f"background:{_ac['cta']} !important;"
-        f"border:1.8px solid {_ac['accent_soft']} !important;"
-        f"color:#FFFFFF !important;font-weight:700 !important;"
-        f"}}"
-        f".st-key-rail_switch_{_ak} button,"
-        f".st-key-rail_switch_{_ak} button:disabled{{"
-        f"opacity:1 !important;"
-        f"background:{_ac['bg']} !important;"
-        f"border:1.8px solid {_ac['accent']} !important;"
-        f"color:#FFFFFF !important;font-weight:700 !important;"
-        f"}}"
-        f"</style>",
-        unsafe_allow_html=True,
-    )
-
-
 # =============================================================================
 # Persistent Minimal Responsive Top Navbar
 # =============================================================================
@@ -1455,44 +1424,87 @@ st.markdown(
 
 
 # =============================================================================
-# SCREEN 01: ORNAMENTAL COLLECTIBLE CAROUSEL (INSTANT — ZERO HEAVY MODEL LOAD)
+# PERSISTENT CAROUSEL SLOT (Fixed root position so iframe NEVER unmounts while
+# the glass shatters directly over the real live destination feature interface!)
 # =============================================================================
-if st.session_state.app_view == "carousel":
-    carousel_payload = [
-        {
-            "id": MODEL_CARDS[k]["key"],
-            "num": MODEL_CARDS[k]["num"],
-            "short_name": MODEL_CARDS[k]["short_name"],
-            "title": MODEL_CARDS[k]["title"],
-            "tag": MODEL_CARDS[k]["tag"],
-            "hint": MODEL_CARDS[k]["hint"],
-            "acc": MODEL_CARDS[k]["acc"],
-            "input_mode": MODEL_CARDS[k]["input_mode"],
-        }
-        for k in MODEL_ORDER
-    ]
+carousel_payload = [
+    {
+        "id": MODEL_CARDS[k]["key"],
+        "num": MODEL_CARDS[k]["num"],
+        "short_name": MODEL_CARDS[k]["short_name"],
+        "title": MODEL_CARDS[k]["title"],
+        "tag": MODEL_CARDS[k]["tag"],
+        "hint": MODEL_CARDS[k]["hint"],
+        "acc": MODEL_CARDS[k]["acc"],
+        "input_mode": MODEL_CARDS[k]["input_mode"],
+    }
+    for k in MODEL_ORDER
+]
 
+with st.container(key="ml_carousel_persistent_host"):
     comp_val = model_carousel(
         models=carousel_payload,
         initial_index=int(st.session_state.carousel_idx),
+        visible=(st.session_state.app_view == "carousel"),
         key="ml_studio_ornamental_carousel",
         default=None,
     )
 
-    if isinstance(comp_val, dict):
-        ev_id = comp_val.get("event_id")
-        if ev_id and ev_id != st.session_state.get("last_carousel_event_id"):
-            st.session_state["last_carousel_event_id"] = ev_id
-            if comp_val.get("action") == "open_model":
-                chosen_id = comp_val.get("model_id")
-                if chosen_id in MODEL_CARDS:
-                    switch_feature_direct(chosen_id)
+if isinstance(comp_val, dict):
+    ev_id = comp_val.get("event_id")
+    if ev_id and ev_id != st.session_state.get("last_carousel_event_id"):
+        st.session_state["last_carousel_event_id"] = ev_id
+        if comp_val.get("action") == "open_model":
+            chosen_id = comp_val.get("model_id")
+            if chosen_id in MODEL_CARDS:
+                switch_feature_direct(chosen_id)
+
+if st.session_state.app_view != "carousel":
+    _extra_theme_css = ""
+    if st.session_state.app_view == "feature":
+        _ac = MODEL_CARDS[st.session_state.active_model]
+        _ak = st.session_state.active_model
+        _st = st.session_state.feature_subtab
+        _extra_theme_css = (
+            f":root{{"
+            f"--theme-cta:{_ac['cta']};"
+            f"--theme-accent:{_ac['accent']};"
+            f"--theme-accent-soft:{_ac['accent_soft']};"
+            f"--theme-bg:{_ac['bg']};"
+            f"--theme-panel:{_ac['panel']};"
+            f"--theme-border-soft:{_ac['border_soft']};"
+            f"}}"
+            f".st-key-rail_tab_{_st} button{{"
+            f"background:{_ac['cta']} !important;"
+            f"border:1.8px solid {_ac['accent_soft']} !important;"
+            f"color:#FFFFFF !important;font-weight:700 !important;"
+            f"}}"
+            f".st-key-rail_switch_{_ak} button,"
+            f".st-key-rail_switch_{_ak} button:disabled{{"
+            f"opacity:1 !important;"
+            f"background:{_ac['bg']} !important;"
+            f"border:1.8px solid {_ac['accent']} !important;"
+            f"color:#FFFFFF !important;font-weight:700 !important;"
+            f"}}"
+        )
+    st.markdown(
+        "<style>"
+        ".st-key-ml_carousel_persistent_host{"
+        "position:fixed !important;top:0 !important;left:0 !important;"
+        "width:2px !important;height:2px !important;overflow:hidden !important;"
+        "opacity:0.01 !important;pointer-events:none !important;z-index:-1 !important;"
+        "margin:0 !important;padding:0 !important;"
+        "}"
+        f"{_extra_theme_css}"
+        "</style>",
+        unsafe_allow_html=True,
+    )
 
 
 # =============================================================================
 # VIEW: RINGKASAN 4 MODEL (INSTANT — METADATA ONLY)
 # =============================================================================
-elif st.session_state.app_view == "summary":
+if st.session_state.app_view == "summary":
     h_left, h_right = st.columns([3.7, 1.1], vertical_alignment="center")
     with h_left:
         st.markdown(
