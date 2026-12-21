@@ -1743,16 +1743,23 @@
             cy,
             area,
             localVertices: jaggedVerts.map(([x, y]) => [x - cx, y - cy]),
+            maxRadius: Math.max(...jaggedVerts.map(([x, y]) => Math.hypot(x - cx, y - cy))) + 8,
             glintAngle: (seededRand(sid * 53 + 9) - 0.5) * Math.PI,
             edgeTint: seededRand(sid * 29 + 3),
             tiltDir: sid % 2 === 0 ? 1 : -1,
             status: "intact", // "intact" | "falling" | "gone"
-            fallStart: 0,
+            dx: 0,
+            dy: 0,
+            rot: 0,
             vx: 0,
             vy: 0,
-            gravity: 740,
+            gravity: 1120,
             vRot: 0,
-            vTilt: 0,
+            offscreenCanvas: null,
+            bboxW: 0,
+            bboxH: 0,
+            offsetX: 0,
+            offsetY: 0,
           });
         });
 
@@ -2009,11 +2016,68 @@
         ctx.restore();
       }
 
-      // Draw S3 slow sequential screen-wide Voronoi cracks creeping outward from card
+      // Pre-bake each Voronoi shard ONCE into its own compact offscreen <canvas> (bounding-box sized)
+      // so every frame clears the transparent viewport canvas and blits ONLY intact/falling shards at 60 FPS!
+      function prebakeShardCanvases(shards, snapshotCanvas, vw, vh, dpr, ownerDoc) {
+        const docRef = ownerDoc || document;
+        const pad = 2;
+        for (let i = 0; i < shards.length; i++) {
+          const sh = shards[i];
+          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+          for (let k = 0; k < sh.vertices.length; k++) {
+            const [vx, vy] = sh.vertices[k];
+            if (vx < minX) minX = vx;
+            if (vy < minY) minY = vy;
+            if (vx > maxX) maxX = vx;
+            if (vy > maxY) maxY = vy;
+          }
+          const bx = minX - pad;
+          const by = minY - pad;
+          const bw = Math.max(4, Math.ceil(maxX - minX + pad * 2));
+          const bh = Math.max(4, Math.ceil(maxY - minY + pad * 2));
+
+          const off = docRef.createElement("canvas");
+          off.width = Math.max(1, Math.round(bw * dpr));
+          off.height = Math.max(1, Math.round(bh * dpr));
+          const oc = off.getContext("2d");
+          oc.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          oc.beginPath();
+          for (let k = 0; k < sh.vertices.length; k++) {
+            const [vx, vy] = sh.vertices[k];
+            const ddx = vx - sh.cx, ddy = vy - sh.cy;
+            const dl = Math.hypot(ddx, ddy) || 1;
+            const lx = vx + (ddx / dl) * 0.45 - bx;
+            const ly = vy + (ddy / dl) * 0.45 - by;
+            if (k === 0) oc.moveTo(lx, ly);
+            else oc.lineTo(lx, ly);
+          }
+          oc.closePath();
+          oc.clip();
+          oc.drawImage(snapshotCanvas, 0, 0, snapshotCanvas.width, snapshotCanvas.height, -bx, -by, vw, vh);
+
+          sh.offscreenCanvas = off;
+          sh.bboxW = bw;
+          sh.bboxH = bh;
+          sh.offsetX = bx - sh.cx;
+          sh.offsetY = by - sh.cy;
+        }
+      }
+
+      // Draw S3 slow sequential screen-wide Voronoi cracks over per-shard offscreen tiles
       function drawS3OuterCreep(ctx, mesh, s3ElapsedMs, theme, dpr) {
         const accentRgb = hexToRgb(theme.border);
-        // Keep S1 card cracks cleanly visible inside card
-        drawS1CardCracksClipped(ctx, mesh, 9999, theme, dpr);
+        // Blit each pre-baked shard tile (NO full-screen snapshotCanvas drawImage in animation loop!)
+        ctx.globalAlpha = 1.0;
+        for (let i = 0; i < mesh.shards.length; i++) {
+          const sh = mesh.shards[i];
+          if (sh.status !== "intact" || !sh.offscreenCanvas) continue;
+          ctx.drawImage(
+            sh.offscreenCanvas,
+            0, 0, sh.offscreenCanvas.width, sh.offscreenCanvas.height,
+            sh.cx + sh.offsetX, sh.cy + sh.offsetY, sh.bboxW, sh.bboxH
+          );
+        }
 
         ctx.save();
         ctx.lineCap = "round";
@@ -2119,7 +2183,7 @@
           "inset:0",
           "width:100vw",
           "height:100vh",
-          "z-index:999999",
+          "z-index:99999",
           "overflow:hidden",
           "cursor:progress",
           "pointer-events:auto",
@@ -2133,7 +2197,7 @@
         canvas.id = "mlStudioCrackCanvas";
         canvas.width = Math.max(1, Math.round(vw * dpr));
         canvas.height = Math.max(1, Math.round(vh * dpr));
-        canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;";
+        canvas.style.cssText = "position:absolute;inset:0;width:100vw;height:100vh;display:block;background:transparent;pointer-events:auto;";
         overlay.appendChild(canvas);
 
         const promptPill = pDoc.createElement("div");
@@ -2188,7 +2252,7 @@
         function stopLocalLoop() {
           handedOff = true;
           if (rafId !== null) {
-            cancelAnimationFrame(rafId);
+            try { pWin.cancelAnimationFrame(rafId); } catch (_e) {}
             rafId = null;
           }
         }
@@ -2202,7 +2266,7 @@
           drawS1CardCracksClipped(ctx, mesh, 9999, theme, dpr);
 
           // Explicit 1500ms dramatic pause before ANY crack leaves the active card!
-          setTimeout(() => {
+          pWin.setTimeout(() => {
             if (!handedOff) enterS3SlowScreenCreep();
           }, S2_PAUSE_MS);
         }
@@ -2212,14 +2276,16 @@
           state = FSM.S3_SLOW_SCREEN_CREEP;
           s3StartTime = pWin.performance.now();
 
-          // Bake strictly-clipped S1 card cracks onto landingSnapshot so S3 -> S4 -> S5 -> S6
-          // carry the exact card cracks seamlessly onto every card shard with 0px shift!
+          // 1. Bake strictly-clipped S1 card cracks onto landingSnapshot ONCE
           try {
             const snapCtx = landingSnapshot.getContext("2d");
             drawS1CardCracksClipped(snapCtx, mesh, 9999, theme, dpr);
           } catch (_e) {}
 
-          // Save state & trigger Streamlit rerun silently behind the frozen cracked landing snapshot!
+          // 2. Pre-bake every Voronoi shard ONCE into its own compact offscreen <canvas> (60fps!)
+          prebakeShardCanvases(mesh.shards, landingSnapshot, vw, vh, dpr, pDoc);
+
+          // Save state & trigger Streamlit rerun silently behind the per-shard overlay!
           pWin.__ML_STUDIO_CRACK_STATE__ = {
             eventId: eventId,
             modelId: model.id,
@@ -2242,10 +2308,10 @@
 
           // Emit open_model NOW so Streamlit renders the live next interface silently during S3!
           emitOpenModel(model.id, eventId);
-          rafId = requestAnimationFrame(loopS3);
+          rafId = pWin.requestAnimationFrame(loopS3);
         }
 
-        function loopS1(nowParent) {
+        function loopS1() {
           if (handedOff || state !== FSM.S1_CARD_CRACK_ONLY) return;
           const el = pWin.performance.now() - s1StartTime;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2258,7 +2324,7 @@
             enterS2DramaticPause();
             return;
           }
-          rafId = requestAnimationFrame(loopS1);
+          rafId = pWin.requestAnimationFrame(loopS1);
         }
 
         function loopS3() {
@@ -2266,15 +2332,14 @@
           const s3El = pWin.performance.now() - s3StartTime;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, vw, vh);
-          ctx.drawImage(landingSnapshot, 0, 0, landingSnapshot.width, landingSnapshot.height, 0, 0, vw, vh);
           drawS3OuterCreep(ctx, mesh, reducedMotion ? 9999 : s3El, theme, dpr);
 
           if (s3El < S3_DURATION_MS) {
-            rafId = requestAnimationFrame(loopS3);
+            rafId = pWin.requestAnimationFrame(loopS3);
           }
         }
 
-        rafId = requestAnimationFrame(loopS1);
+        rafId = pWin.requestAnimationFrame(loopS1);
       }
 
       // =====================================================================
@@ -2328,7 +2393,7 @@
         const S1_MS = reducedMotion ? 180 : 820;
         const S2_MS = reducedMotion ? 260 : 1500;
         const S3_MS = reducedMotion ? 320 : mesh.s3TotalMs;
-        const FALL_MS = 680;
+        let lastFrameTime = performance.now();
 
         function findShard(px, py) {
           for (let i = 0; i < shards.length; i++) {
@@ -2347,11 +2412,13 @@
           const dx = sh.cx - refX, dy = sh.cy - refY;
           const d = Math.hypot(dx, dy) || 1;
           sh.status = "falling";
-          sh.fallStart = performance.now();
-          sh.vx = isFirst ? (seededRand(sh.id * 17) - 0.5) * 110 : (dx / d) * 180;
-          sh.vy = isFirst ? -55 : (dy / d) * 80 - 30;
-          sh.gravity = 720 + seededRand(sh.id * 23) * 240;
-          sh.vRot = sh.tiltDir * (0.5 + seededRand(sh.id * 31) * 0.8);
+          sh.dx = 0;
+          sh.dy = 0;
+          sh.rot = 0;
+          sh.vx = isFirst ? (seededRand(sh.id * 17) - 0.5) * 140 : (dx / d) * 185;
+          sh.vy = isFirst ? -95 : (dy / d) * 80 - 45;
+          sh.gravity = 1150 + seededRand(sh.id * 23) * 320;
+          sh.vRot = sh.tiltDir * (0.65 + seededRand(sh.id * 31) * 1.1);
         }
 
         function startS5AndS6(px, py) {
@@ -2393,8 +2460,8 @@
 
         function finishFallback() {
           cascadeTimers.forEach((t) => clearTimeout(t));
-          shatterCanvas.removeEventListener("mousemove", onMove);
-          shatterCanvas.removeEventListener("click", onClick);
+          shatterCanvas.removeEventListener("mousemove", onMove, true);
+          shatterCanvas.removeEventListener("click", onClick, true);
           window.removeEventListener("keydown", onKey);
           pill.remove();
           shatterCanvas.style.display = "none";
@@ -2419,31 +2486,42 @@
             startS5AndS6(w * 0.5, h * 0.5);
           }
         }
-        shatterCanvas.addEventListener("mousemove", onMove);
-        shatterCanvas.addEventListener("click", onClick);
+        shatterCanvas.addEventListener("mousemove", onMove, true);
+        shatterCanvas.addEventListener("click", onClick, true);
         window.addEventListener("keydown", onKey);
 
-        function drawFBShard(sh, dx, dy, rot, alpha, isFalling, isHovered) {
-          if (alpha <= 0.005) return;
+        function drawFBShard(sh, dx, dy, rot, isFalling, isHovered) {
+          if (!sh.offscreenCanvas) return;
           ctx.save();
-          ctx.globalAlpha = alpha;
+          ctx.globalAlpha = 1.0; // Strictly solid — ZERO fade-out!
           ctx.translate(sh.cx + dx, sh.cy + dy);
           ctx.rotate(rot);
           if (isHovered) ctx.scale(1.016, 1.016);
+          if (isFalling) {
+            ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+            ctx.shadowBlur = 16;
+            ctx.shadowOffsetX = 4;
+            ctx.shadowOffsetY = 10;
+          }
+          ctx.drawImage(
+            sh.offscreenCanvas,
+            0, 0, sh.offscreenCanvas.width, sh.offscreenCanvas.height,
+            sh.offsetX, sh.offsetY, sh.bboxW, sh.bboxH
+          );
+          ctx.shadowColor = "transparent";
+          ctx.shadowBlur = 0;
           ctx.beginPath();
           sh.localVertices.forEach(([px, py], k) => { if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); });
           ctx.closePath();
-          ctx.save();
-          ctx.clip();
-          ctx.drawImage(stageSnap, 0, 0, stageSnap.width, stageSnap.height, -sh.cx, -sh.cy, w, h);
-          ctx.restore();
-          ctx.strokeStyle = isHovered ? "rgba(248,250,255,0.96)" : "rgba(226,234,245,0.82)";
-          ctx.lineWidth = isHovered ? 2.2 : 1.4;
+          ctx.strokeStyle = isHovered ? "rgba(248,250,255,0.96)" : "rgba(232,240,250,0.88)";
+          ctx.lineWidth = isHovered ? 2.2 : 1.5;
           ctx.stroke();
           ctx.restore();
         }
 
         function tick(now) {
+          const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+          lastFrameTime = now;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, w, h);
 
@@ -2453,6 +2531,10 @@
             if (el >= S1_MS) {
               state = FSM.S2_DRAMATIC_PAUSE;
               setTimeout(() => {
+                try {
+                  drawS1CardCracksClipped(stageSnap.getContext("2d"), mesh, 9999, theme, dpr);
+                } catch (_e) {}
+                prebakeShardCanvases(shards, stageSnap, w, h, dpr, document);
                 state = FSM.S3_SLOW_SCREEN_CREEP;
                 stateStart = performance.now();
               }, S2_MS);
@@ -2461,7 +2543,6 @@
             drawS1CardCracksClipped(ctx, mesh, 9999, theme, dpr);
           } else if (state === FSM.S3_SLOW_SCREEN_CREEP) {
             const el = now - stateStart;
-            ctx.drawImage(stageSnap, 0, 0, stageSnap.width, stageSnap.height, 0, 0, w, h);
             drawS3OuterCreep(ctx, mesh, reducedMotion ? 9999 : el, theme, dpr);
             if (el >= S3_MS) {
               state = FSM.S4_WAIT_USER_PICK_SHARD;
@@ -2469,26 +2550,29 @@
               pill.style.opacity = "1";
             }
           } else if (state === FSM.S4_WAIT_USER_PICK_SHARD) {
-            shards.forEach((sh) => { if (sh.id !== hoveredId) drawFBShard(sh, 0, 0, 0, 1, false, false); });
+            shards.forEach((sh) => { if (sh.id !== hoveredId) drawFBShard(sh, 0, 0, 0, false, false); });
             const hov = shards.find((s) => s.id === hoveredId);
-            if (hov) drawFBShard(hov, 0, -2.5, 0, 1, false, true);
+            if (hov) drawFBShard(hov, 0, -2.5, 0, false, true);
           } else if (state === FSM.S5_SINGLE_SHARD_BREAK_AND_WAIT || state === FSM.S6_SLOW_CASCADE_SHATTER) {
             let aliveCount = 0;
             shards.forEach((sh) => {
               if (sh.status === "intact") {
                 aliveCount++;
-                drawFBShard(sh, 0, 0, 0, 1, false, false);
+                drawFBShard(sh, 0, 0, 0, false, false);
               }
             });
             shards.forEach((sh) => {
               if (sh.status !== "falling") return;
-              const lt = now - sh.fallStart;
-              if (lt >= FALL_MS) { sh.status = "gone"; return; }
+              sh.vy += sh.gravity * dt;
+              sh.dx += sh.vx * dt;
+              sh.dy += sh.vy * dt;
+              sh.rot += sh.vRot * dt;
+              if (sh.cy + sh.dy - sh.maxRadius > h + 120) {
+                sh.status = "gone";
+                return;
+              }
               aliveCount++;
-              const ts = lt / 1000;
-              const tn = lt / FALL_MS;
-              const alpha = tn < 0.28 ? 1 : Math.max(0, 1 - (tn - 0.28) / 0.72);
-              drawFBShard(sh, sh.vx * ts * 0.65, sh.vy * ts * 0.65 + 0.5 * sh.gravity * ts * ts, sh.vRot * ts, alpha, true, false);
+              drawFBShard(sh, sh.dx, sh.dy, sh.rot, true, false);
             });
             if (state === FSM.S6_SLOW_CASCADE_SHATTER && aliveCount === 0) {
               state = FSM.DONE;

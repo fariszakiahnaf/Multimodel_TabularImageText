@@ -176,12 +176,17 @@ st.markdown(
     }
     iframe[title*="crack_handoff"] {
         border: none !important;
-        height: 0 !important;
-        min-height: 0 !important;
+        width: 1px !important;
+        height: 1px !important;
+        min-height: 1px !important;
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        opacity: 0.01 !important;
         margin: 0 !important;
         padding: 0 !important;
-        display: block !important;
         pointer-events: none !important;
+        z-index: -1 !important;
     }
 
     .stApp, .stApp p, .stApp label, .stApp li, .stApp span {
